@@ -20,25 +20,26 @@ def _sb() -> Client:
 
 
 def init_db():
-    pass  # 資料表由 Supabase 端管理，見下方 SQL 建立腳本
+    pass  # 資料表用 Supabase 管理，下方建立 SQL 腳本
 
 
 # ── 排行榜 ────────────────────────────────────────────────────
-def save_score(name: str, score: int, total: int = 100, duration: int = 0,
-               class_name: str = None, seat_no: int = None,
-               grade: str = None) -> dict:
-    name = name.strip()[:20] or "匿名"
-    res = _sb().table("scores").insert({
-        "class_name": class_name,
-        "seat_no":    seat_no,
-        "name":       name,
-        "score":      score,
-        "total":      total,
-        "duration":   duration,
-        "grade":      grade,
+def save_game(class_name: str | None, seat_no: int | None, name: str,
+              qtype: str, duration: int, answers: list[dict]) -> int:
+    res = _sb().rpc("save_game", {
+        "p_class_name": class_name,
+        "p_seat_no":    seat_no,
+        "p_name":       name,
+        "p_qtype":      qtype,
+        "p_duration":   duration,
+        "p_answers":    answers,
     }).execute()
-    row = res.data[0] if res.data else {}
-    return {"id": row.get("id"), "name": name, "score": score, "duration": duration}
+    data = res.data
+    if isinstance(data, list):
+        data = data[0] if data else None
+    if isinstance(data, dict):
+        data = data.get("save_game")
+    return int(data) if data is not None else None
 
 
 def _fmt(sec: int) -> str:
@@ -46,19 +47,14 @@ def _fmt(sec: int) -> str:
     return f"{m:02d}:{s:02d}"
 
 
-def get_top(limit: int = 10) -> list[dict]:
-    res = (
-        _sb().table("scores")
-        .select("id, class_name, seat_no, name, score, total, duration, created_at")
-        .order("score", desc=True)
-        .order("created_at", desc=False)
-        .limit(limit)
-        .execute()
-    )
+def get_leaderboard(qtype: str, limit: int = 10) -> list[dict]:
+    """某題型的排行榜：每位學生只列最高分那一局（sql/004 的 get_leaderboard()）。
+    排序：分數高 → 用時短 → 先達成。"""
+    res = _sb().rpc("get_leaderboard", {"p_qtype": qtype, "p_limit": limit}).execute()
     return [
         {
-            "rank": i + 1,
-            "id":           r["id"],
+            "rank":         i + 1,
+            "id":           r["score_id"],
             "class_name":   r["class_name"],
             "seat_no":      r["seat_no"],
             "name":         r["name"],
@@ -66,7 +62,7 @@ def get_top(limit: int = 10) -> list[dict]:
             "total":        r["total"],
             "duration":     r["duration"],
             "duration_fmt": _fmt(r["duration"]),
-            "time":         r["created_at"],
+            "time":         r["played_at"],
         }
         for i, r in enumerate(res.data or [])
     ]
@@ -100,9 +96,6 @@ SCORES_PAGE_SIZE = 1000
 
 
 def get_all_scores() -> list[dict]:
-    """讀取 scores 全部紀錄（原始班級文字，未轉換）。
-    Supabase 單次查詢有筆數上限，用 .range() 分批讀到沒有資料為止；
-    以實際拿到的筆數往後推進，即使伺服器上限比 SCORES_PAGE_SIZE 小也不會漏讀。"""
     rows, start = [], 0
     while True:
         res = (
@@ -120,20 +113,17 @@ def get_all_scores() -> list[dict]:
 
 
 def rename_class_name(old: str, new: str) -> None:
-    """把班級文字完全等於 old 的紀錄改成 new（給 scripts/normalize_class_names.py 用）。"""
     _sb().table("scores").update({"class_name": new}).eq("class_name", old).execute()
 
 
 # ── 成語題庫 ──────────────────────────────────────────────────
 def get_published_idioms(grade: str) -> list[dict]:
-    """取得某年級已發布的成語，格式與 data/*.json 的單筆成語相同。
-    資料表不存在或連線失敗時會丟出例外，由呼叫端決定如何退回。"""
     res = (
         _sb().table("idioms")
         .select("id, grade, idiom, meaning, explanation, questions")
         .eq("grade", grade)
         .eq("status", "published")
-        .is_("school_id", "null")     # 目前只出共用題庫；校內成語在階段 2c 加入
+        .is_("school_id", "null")     
         .order("id")
         .execute()
     )

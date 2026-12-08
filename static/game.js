@@ -22,6 +22,7 @@ const Game = (() => {
   let gameStartTime     = 0;
   let allQuestions      = [];
   let score             = 0;
+  let answers           = [];   // 每題 {idiom, result}，結算時送到 /leaderboard
 
   // ── 組字模式狀態 ──────────────────────────────────────────
   const composeSt = {
@@ -47,7 +48,11 @@ const Game = (() => {
 
   // ── 開始畫面（懸停題型按鈕 1.5 秒開始） ─────────────────
   function doStart(gs) {
-    const diffBtns = Array.from(document.querySelectorAll('.diff-btn')).map(el => {
+    const locked = !Auth.isIdentified();          // 強制登入：沒確認身分不能開始
+    $('qtype-btns').classList.toggle('locked', locked);
+    const diffBtns = Array.from(document.querySelectorAll('.diff-btn'))
+      .filter(el => !locked || el.dataset.choice === 'advisor')
+      .map(el => {
       const r = el.getBoundingClientRect();
       return { el, choice: el.dataset.choice,
                x1: r.left, y1: r.top, x2: r.right, y2: r.bottom };
@@ -312,7 +317,7 @@ const Game = (() => {
     allQuestions = data.questions;
     TOTAL_Q      = allQuestions.length;
 
-    score = 0; questionsAnswered = 0; actionLock = false;
+    score = 0; answers = []; questionsAnswered = 0; actionLock = false;
     gameStartTime = Date.now();
     Audio.onStart();
     hide($('screen-start')); hide($('lb-sidebar')); hide($('advisor-entry'));
@@ -380,6 +385,7 @@ const Game = (() => {
     else         { Effects.onWrong(fx, fy);   Audio.onWrong();   }
 
     Advisor.record(currentQ, d);
+    answers.push({ idiom: currentQ.idiom, result: d.result });
     questionsAnswered++;
     hideGame(); hideCompose();
     showResultCard(d);
@@ -407,6 +413,7 @@ const Game = (() => {
     };
 
     Advisor.record(currentQ, d);
+    answers.push({ idiom: currentQ.idiom, result: d.result });
     questionsAnswered++;
     hideGame(); hideCompose();
     showResultCard(d);
@@ -439,7 +446,7 @@ const Game = (() => {
       fitLearnCard();
       learnActive = true; learnUnlocked = false;
       resultHoverTime = HOVER_TIME;
-      hide($('result-next-hint'));               // 學習卡不放卡內按鈕，看完後改用下方滿版區
+      hide($('result-next-hint'));
       hide($('next-bar'));
       $('result-card').scrollTop = 0;
       return;
@@ -461,7 +468,6 @@ const Game = (() => {
       $('result-auto-hint').textContent = d.result === 'correct' ? '1.5 秒後進入下一題...' : '2 秒後自動繼續...';
       autoNextTimer = setTimeout(() => { autoNextTimer = null; proceedNext(); }, autoMs);
     } else {
-      // 答錯但沒有教學資料：維持原本「伸出食指 5 秒繼續」
       resultHoverTime = 5.0;
       $('result-next').textContent = '▶ 伸出食指 5 秒繼續';
       show($('result-next'));
@@ -506,66 +512,99 @@ const Game = (() => {
     const timeEl = $('final-duration');
     if (timeEl) timeEl.textContent = `⏱ 遊戲時間：${mm}:${ss}`;
 
-    const playerName = Auth.isIdentified()
-      ? Auth.getStudent().name
-      : ($('player-name')?.value || '').trim() || '匿名';
+    // 身分由後端 session 決定；分數由後端依 answers 計算，這裡只送作答紀錄
+    const qtype = selectedType;
     fetch('/leaderboard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: playerName, score, total: TOTAL_Q * 10, duration: durationSec, grade: selectedType }),
+      body: JSON.stringify({ qtype, duration: durationSec, answers }),
     })
-    .then(r => r.json())
-    .then(saved => loadFinalLeaderboard(score, saved?.entry?.id))
-    .catch(()  => loadFinalLeaderboard(score, null));
+    .catch(() => null)
+    .then(() => loadFinalLeaderboard(qtype));     // 等存完再讀，榜上才會有這一局
   }
 
-  // ── 積分榜 ───────────────────────────────────────────────
-  async function loadFinalLeaderboard(myScore, myId) {
+  // ── 排行榜（每位學生只列最高分那一局；分數高 → 用時短 → 先達成） ──
+  const BOARDS = [
+    ['zhuyin',      '注音排行榜'],
+    ['typo',        '錯字排行榜'],
+    ['application', '應用排行榜'],
+    ['compose',     '成語排行榜'],
+  ];
+  const BOARD_ROTATE_MS = 15000;
+  const MEDALS = ['🥇', '🥈', '🥉'];
+  let boardIdx   = 0;
+  let boardTimer = null;
+  let boardReq   = 0;       // 輪換很快時，丟掉過期的回應
+
+  const escHtml = v => String(v ?? '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const boardLabel = qtype => (BOARDS.find(b => b[0] === qtype) || [qtype, '排行榜'])[1];
+
+  function isMe(r) {
+    const s = Auth.getStudent();
+    return !!s && r.class_name === s.class_name && r.seat_no === s.seat_no && r.name === s.name;
+  }
+
+  async function fetchBoard(qtype, n) {
+    const res = await fetch(`/leaderboard?qtype=${encodeURIComponent(qtype)}&n=${n}`);
+    if (!res.ok) throw new Error(res.status);
+    return res.json();
+  }
+
+  async function loadFinalLeaderboard(qtype) {
     const listEl = $('lb-final-list');
+    $('lb-final-title').textContent = `🏆 ${boardLabel(qtype)}`;
+    listEl.innerHTML = '載入中...';
     try {
-      const rows = await (await fetch('/leaderboard')).json();
+      const rows = await fetchBoard(qtype, 10);
       if (!rows.length) { listEl.innerHTML = '<div style="color:var(--muted);padding:8px 0">尚無紀錄</div>'; return; }
-      const medals = ['🥇', '🥈', '🥉'];
-      let myRank = -1;
-      rows.forEach((r, i) => { if (myId && r.id === myId) myRank = i; });
-      if (myRank === -1) myRank = rows.findIndex(r => r.score === myScore);
       listEl.innerHTML = rows.map((r, i) => {
-        const isMe     = (i === myRank);
-        const dur      = r.duration_fmt || '--:--';
-        const fullName = r.class_name ? `${r.class_name} ${r.seat_no}號 ${r.name}` : r.name;
-        return `<div class="lb-row-final ${i < 3 ? 'lb-top' : ''} ${isMe ? 'lb-me' : ''}">
-          <span class="lb-rank">${medals[i] || ('#' + r.rank)}</span>
-          <span class="lb-name">${fullName}${isMe ? ' ◀ 你' : ''}</span>
+        const me = isMe(r);
+        return `<div class="lb-row-final ${i < 3 ? 'lb-top' : ''} ${me ? 'lb-me' : ''}">
+          <span class="lb-rank">${MEDALS[i] || ('#' + r.rank)}</span>
+          <span class="lb-name">${escHtml(`${r.class_name} ${r.seat_no}號 ${r.name}`)}${me ? ' ◀ 你' : ''}</span>
           <span class="lb-score-final">${r.score}</span>
-          <span style="font-family:var(--font-mono);font-size:.7rem;color:var(--muted);white-space:nowrap">⏱${dur}</span>
+          <span style="font-family:var(--font-mono);font-size:.7rem;color:var(--muted);white-space:nowrap">⏱${escHtml(r.duration_fmt || '--:--')}</span>
         </div>`;
-      }).join('');
+      }).join('') + (rows.some(isMe) ? '' :
+        '<div style="color:var(--muted);font-size:.7rem;padding-top:8px">你的最佳成績還沒進入前 10 名，再挑戰一次！</div>');
     } catch (e) {
       listEl.innerHTML = '<div style="color:var(--neon-r);font-size:.75rem">無法載入</div>';
     }
   }
 
-  async function loadSidebarLeaderboard() {
+  async function showSidebarBoard() {
+    const [qtype, label] = BOARDS[boardIdx];
     const listEl = $('lb-sidebar-list');
+    const req    = ++boardReq;
+    $('lb-sidebar-title').textContent = `🏆 ${label}`;
+    $('lb-sidebar-dots').innerHTML = BOARDS.map((_, i) => `<i class="${i === boardIdx ? 'on' : ''}"></i>`).join('');
+    try {
+      const rows = await fetchBoard(qtype, 5);
+      if (req !== boardReq) return;
+      listEl.innerHTML = rows.length ? rows.map((r, i) => `
+        <div class="lb-row-side ${i < 3 ? 'lb-top-side' : ''} ${isMe(r) ? 'lb-me' : ''}" title="${escHtml(r.class_name)}">
+          <span class="lb-rank-side">${MEDALS[i] || r.rank}</span>
+          <span class="lb-name-side">${escHtml(`${r.seat_no}號 ${r.name}`)}</span>
+          <span class="lb-score-side">${r.score}</span>
+        </div>`).join('')
+        : '<div style="font-family:var(--font-mono);font-size:.65rem;color:var(--muted);text-align:center;padding:6px 0">尚無紀錄</div>';
+    } catch (e) {
+      if (req === boardReq) listEl.innerHTML = '<div style="font-size:.65rem;color:var(--neon-r)">無法載入</div>';
+    }
+  }
+
+  // 首頁側欄：四個榜每 15 秒輪流（側欄隱藏時不換、不打 API）
+  function loadSidebarLeaderboard() {
     show($('lb-sidebar'));
     $('advisor-entry').style.display = 'flex';
-    try {
-      const rows = await (await fetch('/leaderboard')).json();
-      if (!rows.length) {
-        listEl.innerHTML = '<div style="font-family:var(--font-mono);font-size:.65rem;color:var(--muted);text-align:center;padding:6px 0">尚無紀錄</div>';
-        return;
-      }
-      const medals = ['🥇', '🥈', '🥉'];
-      listEl.innerHTML = rows.map((r, i) => {
-        const shortName = r.seat_no ? `${r.seat_no}號 ${r.name}` : r.name;
-        return `<div class="lb-row-side ${i < 3 ? 'lb-top-side' : ''}">
-          <span class="lb-rank-side">${medals[i] || r.rank}</span>
-          <span class="lb-name-side">${shortName}</span>
-          <span class="lb-score-side">${r.score}</span>
-        </div>`;
-      }).join('');
-    } catch (e) {
-      listEl.innerHTML = '<div style="font-size:.65rem;color:var(--neon-r)">無法載入</div>';
+    showSidebarBoard();
+    if (!boardTimer) {
+      boardTimer = setInterval(() => {
+        if ($('lb-sidebar').style.display === 'none') return;
+        boardIdx = (boardIdx + 1) % BOARDS.length;
+        showSidebarBoard();
+      }, BOARD_ROTATE_MS);
     }
   }
 
@@ -766,6 +805,7 @@ const Game = (() => {
         teaching:    currentQ.teaching || null,
       };
       Advisor.record(currentQ, cd);
+      answers.push({ idiom: currentQ.idiom, result: cd.result });
       showResultCard(cd);
     }
   }
@@ -784,7 +824,7 @@ const Game = (() => {
     endLearn();
     state = 'start'; currentQ = null;
     questionsAnswered = 0; actionLock = false; proceedLock = false;
-    allQuestions = []; score = 0; gameStartTime = 0;
+    allQuestions = []; score = 0; answers = []; gameStartTime = 0;
     startHover = null; resultHover = null;
     composeSt.slots = [null, null, null, null]; composeSt.pool = [];
     composeSt.dragChar = null; composeSt.dragSource = null;

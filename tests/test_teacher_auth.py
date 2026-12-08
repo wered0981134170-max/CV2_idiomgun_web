@@ -188,15 +188,81 @@ def test_student_login_rejects_unknown_class(client):
     assert r.get_json()["error"] == "班級格式無法辨識，請填寫如：三年二班、3甲"
 
 
-def test_old_session_class_is_normalized_on_read(client, monkeypatch):
+GAME = {"qtype": "zhuyin", "duration": 60,
+        "answers": [{"idiom": "杞人憂天", "result": "correct"}, {"idiom": "水落石出", "result": "timeout"}]}
+
+
+def _capture_save_game(monkeypatch):
     saved = []
-    monkeypatch.setattr("idiom.routes.save_score", lambda *a: saved.append(a) or {})
+    monkeypatch.setattr("idiom.routes.save_game", lambda *a: saved.append(a) or 42)
+    return saved
+
+
+def test_old_session_class_is_normalized_on_read(client, monkeypatch):
+    saved = _capture_save_game(monkeypatch)
     for raw, expected in (("一甲", "1年01班"), ("火星班", "火星班")):
         with client.session_transaction() as sess:
             sess["student"] = {"class_name": raw, "seat_no": 3, "name": "小華"}
         assert client.get("/auth/me").get_json()["class_name"] == expected
-        r = client.post("/leaderboard", json={"score": 8, "total": 15, "duration": 60})
-        assert r.status_code == 200 and saved[-1][4] == expected
+        r = client.post("/leaderboard", json=GAME)
+        assert r.status_code == 200 and saved[-1][0] == expected
+
+
+# ── 存一局（save_game）────────────────────────────────────────
+def test_leaderboard_post_student_sends_answers_to_save_game(client, monkeypatch):
+    saved = _capture_save_game(monkeypatch)
+    with client.session_transaction() as sess:
+        sess["student"] = {"class_name": "三年二班", "seat_no": 5, "name": "小明"}
+    r = client.post("/leaderboard", json={**GAME, "name": "冒充", "score": 9999})
+    assert r.status_code == 200 and r.get_json()["entry"]["id"] == 42
+    assert saved == [("3年02班", 5, "小明", "zhuyin", 60, GAME["answers"])]   # 不採用前端的分數與名字
+
+
+def test_leaderboard_post_requires_identity(client, monkeypatch):
+    saved = _capture_save_game(monkeypatch)            # 已取消訪客模式
+    r = client.post("/leaderboard", json={**GAME, "name": "路人"})
+    assert r.status_code == 401 and saved == []
+
+
+def test_leaderboard_post_rejects_bad_payload(client, monkeypatch):
+    saved = _capture_save_game(monkeypatch)
+    with client.session_transaction() as sess:
+        sess["student"] = {"class_name": "3年02班", "seat_no": 5, "name": "小明"}
+    ok = GAME["answers"][0]
+    for bad in ({**GAME, "qtype": "junior"},
+                {**GAME, "answers": []},
+                {**GAME, "answers": [ok] * 11},
+                {**GAME, "answers": [{"idiom": "杞人憂天", "result": "skip"}]},
+                {**GAME, "answers": [{"idiom": "  ", "result": "wrong"}]},
+                {**GAME, "answers": "杞人憂天"},
+                {**GAME, "duration": "abc"}):
+        assert client.post("/leaderboard", json=bad).status_code == 400
+    assert saved == []
+
+
+# ── 分題型排行榜 ──────────────────────────────────────────────
+def test_leaderboard_get_by_qtype(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr("idiom.routes.get_leaderboard",
+                        lambda q, n: calls.append((q, n)) or [{"rank": 1, "name": "小明"}])
+    assert client.get("/leaderboard?qtype=typo&n=5").get_json() == [{"rank": 1, "name": "小明"}]
+    client.get("/leaderboard?qtype=compose")                      # n 預設 10
+    client.get("/leaderboard?qtype=zhuyin&n=999")                 # n 上限 50
+    assert calls == [("typo", 5), ("compose", 10), ("zhuyin", 50)]
+
+
+def test_leaderboard_get_rejects_unknown_qtype(client, monkeypatch):
+    monkeypatch.setattr("idiom.routes.get_leaderboard", lambda q, n: [])
+    assert client.get("/leaderboard").status_code == 400
+    assert client.get("/leaderboard?qtype=junior").status_code == 400
+
+
+def test_leaderboard_get_survives_db_error(client, monkeypatch):
+    def boom(q, n):
+        raise RuntimeError("get_leaderboard 不存在（還沒跑 sql/004）")
+    monkeypatch.setattr("idiom.routes.get_leaderboard", boom)
+    r = client.get("/leaderboard?qtype=zhuyin")
+    assert r.status_code == 200 and r.get_json() == []
 
 
 # ── 教師成績頁 ────────────────────────────────────────────────

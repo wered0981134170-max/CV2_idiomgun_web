@@ -849,6 +849,16 @@ body.shake {
   margin-bottom: 2px;
 }
 .lb-top-side { color: var(--text); }
+.lb-row-side.lb-me { color: var(--neon-g); background: rgba(0,229,160,0.08); }
+
+/* 四個題型榜輪流：目前是第幾個 */
+.lb-dots { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.lb-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(0,200,255,0.2); }
+.lb-dots i.on { background: var(--neon-b); box-shadow: 0 0 6px var(--neon-b); }
+
+/* 強制登入：沒確認身分時題型按鈕上鎖 */
+#qtype-btns.locked .diff-btn { opacity: .3; filter: grayscale(1); }
+#qtype-btns.locked .diff-ring { visibility: hidden; }
 .lb-rank-side  { text-align: center; font-size: .75rem; }
 .lb-name-side  { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-score-side {
