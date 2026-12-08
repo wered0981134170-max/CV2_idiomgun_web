@@ -394,6 +394,41 @@ body::after {
 .learn-char .lc-char { font-size: 3.4rem; font-weight: 700; color: var(--text); }
 .learn-char .lc-def  { font-size: 1.84rem; color: var(--neon-y); margin-top: 12px; line-height: 1.35; }
 
+/* ── 注音題：題目中考的字（綠色）＋ 待答注音格 ── */
+#idiom-template .zy-target {
+  color: var(--neon-g);
+  text-shadow: var(--glow-g);
+}
+#idiom-template .zy-ask {
+  display: inline-block;
+  margin: 0 .05em;
+  letter-spacing: 0;
+  color: var(--neon-g);
+}
+
+/* ── 注音教學卡：只凸顯考的字與注音 ─────────── */
+.learn-zhuyin-idiom {
+  margin: 56px 0 48px;
+  text-align: center;
+  font-size: 4rem;
+  font-weight: 700;
+  letter-spacing: .15em;
+  color: var(--text);
+}
+.zy-hl {
+  display: inline-flex;
+  align-items: center;
+  gap: .12em;
+  margin-right: .15em;
+  padding: .04em .2em;
+  letter-spacing: 0;
+  color: var(--neon-g);
+  border: 2px solid var(--neon-g);
+  border-radius: var(--radius);
+  box-shadow: 0 0 16px rgba(0,229,160,.3), inset 0 0 16px rgba(0,229,160,.08);
+}
+.zy-hl .zy { font-size: .5em; font-weight: 600; }
+
 /* ── 錯字辨識教學卡 ──────────────────────────── */
 .learn-typo-chars {
   display: flex;
@@ -663,6 +698,7 @@ body.shake {
   .result-card.learn .result-status { font-size: 1.05rem; }
   .learn-breakdown { grid-template-columns: repeat(2, 1fr); }
   .typo-char-box { width: 48px; height: 48px; font-size: 1.4rem; }
+  .learn-zhuyin-idiom { font-size: 2.4rem; margin: 32px 0; }
   .final-card  { min-width: 90vw; padding: 32px 24px; }
 }
 
@@ -932,3 +968,9 @@ body.shake {
 .adv-break span { color:var(--neon-y); }
 .adv-chars.compose span.bad { border-color:var(--neon-r); color:var(--neon-r); background:rgba(255,68,102,.12); }
 .adv-plain { color:var(--neon-y); }
+
+/* ── 錯題本：注音題 ── */
+.tag.zhuyin { color:var(--neon-g); }
+.adv-chars.zhuyin span.hl { width:auto; padding:0 8px; gap:4px; }
+.adv-chars.zhuyin small { font-size:.9rem; }
+.adv-zy-q { font-size:1.4rem; letter-spacing:.1em; } .adv-zy-q .hl { color:var(--neon-g); }

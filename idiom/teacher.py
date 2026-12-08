@@ -4,7 +4,7 @@ teacher.py  ── 教師端 Blueprint（獨立頁面，前綴 /teacher）
   GET/POST /teacher/login   登入
   POST     /teacher/logout  登出
   GET      /teacher/        成績頁（各班學生的歷次成績）
-  GET      /teacher/idioms  成語頁（依難度列出所有成語，右側抽屜看內容與題目）
+  GET      /teacher/idioms  成語頁（列出題庫所有成語，右側抽屜看內容與各題型題目）
 
 不開放註冊：教師帳號只用 `python -m scripts.create_admin` 建立，teachers 表就是白名單。
 """
@@ -18,7 +18,7 @@ from . import db
 from . import question_type
 from . import teacher_auth as ta
 from .gradebook import build_gradebook
-from .idiom_bank import GRADES, build_idiom_bank
+from .idiom_bank import build_idiom_bank
 
 teacher_bp = Blueprint("teacher", __name__, url_prefix="/teacher")
 
@@ -88,5 +88,4 @@ def dashboard():
 @teacher_bp.route("/idioms")
 @ta.teacher_required
 def idioms():
-    by_grade = {grade: question_type.get_idioms(grade) for grade, _ in GRADES}
-    return render_template("teacher/idioms.html", bank=build_idiom_bank(by_grade))
+    return render_template("teacher/idioms.html", bank=build_idiom_bank(question_type.get_idioms()))

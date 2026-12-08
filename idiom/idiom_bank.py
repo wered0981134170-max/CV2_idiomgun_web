@@ -1,22 +1,21 @@
 """
 idiom_bank.py  ── 教師成語頁的資料整理（純函式，不碰資料庫）
 
-build_idiom_bank({grade: [成語列]}) 回傳：
-  columns    [{"grade", "label", "idioms": [成語, ...]}]       ← 簡單 / 中等 / 困難三欄，重複的成語各欄都列
-  learning   {成語: {"meaning", "breakdown", "example"}}       ← 學習內容：綁定成語本身，同一個成語只有一份
-  questions  {grade: {成語: {"typo", "compose", "application"}}} ← 遊戲題目：綁定成語＋難度
+build_idiom_bank([成語列]) 回傳：
+  columns    [{"grade": "all", "label": "題庫", "idioms": [成語, ...]}]   ← 已不分難度，只有一欄
+  learning   {成語: {"meaning", "breakdown", "example"}}
+  questions  {"all": {成語: {"zhuyin", "typo", "application", "compose"}}}
+
+成語列格式見 question_type.load_idioms()。
 """
 
-GRADES = [
-    ("elementary_low",  "簡單"),
-    ("elementary_high", "中等"),
-    ("junior",          "困難"),
-]
-QUESTION_TYPES = ("typo", "compose", "application")
+BANK_KEY = "all"
+BANK_LABEL = "題庫"
+QUESTION_TYPES = ("zhuyin", "typo", "application", "compose")
 
 
 def _learning(row: dict) -> dict:
-    teaching = (row.get("questions") or {}).get("teaching") or {}
+    teaching = row.get("teaching") or {}
     return {
         "meaning":   row.get("meaning") or teaching.get("plain") or "",
         "breakdown": [{"char": b.get("char", ""), "meaning": b.get("meaning", "")}
@@ -25,22 +24,18 @@ def _learning(row: dict) -> dict:
     }
 
 
-def build_idiom_bank(by_grade: dict) -> dict:
-    columns, learning, questions = [], {}, {}
-    for grade, label in GRADES:
-        names = []
-        questions[grade] = {}
-        for row in by_grade.get(grade) or []:
-            name = (row.get("idiom") or "").strip()
-            if not name:
-                continue
-            names.append(name)
-            qs = row.get("questions") or {}
-            questions[grade][name] = {t: qs[t] for t in QUESTION_TYPES if qs.get(t)}
-            # 目前資料是每個難度各存一份；合併時每個欄位取第一個有內容的（簡單 → 中等 → 困難）
-            merged = learning.setdefault(name, {"meaning": "", "breakdown": [], "example": ""})
-            for key, value in _learning(row).items():
-                if not merged[key] and value:
-                    merged[key] = value
-        columns.append({"grade": grade, "label": label, "idioms": names})
-    return {"columns": columns, "learning": learning, "questions": questions}
+def build_idiom_bank(rows: list) -> dict:
+    names, learning, questions = [], {}, {}
+    for row in rows or []:
+        name = (row.get("idiom") or "").strip()
+        if not name or name in learning:
+            continue
+        names.append(name)
+        qs = row.get("questions") or {}
+        questions[name] = {t: qs[t] for t in QUESTION_TYPES if qs.get(t)}
+        learning[name] = _learning(row)
+    return {
+        "columns":   [{"grade": BANK_KEY, "label": BANK_LABEL, "idioms": names}],
+        "learning":  learning,
+        "questions": {BANK_KEY: questions},
+    }

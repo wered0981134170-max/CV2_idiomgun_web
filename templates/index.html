@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>隔空進化玩成語</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/learncard.css">
 
 <script type="module" src="/static/mediapipe.js"></script>
 </head>
@@ -83,7 +84,7 @@
   <div class="panel">
     <div class="game-title">隔空進化玩成語</div>
     <div class="game-subtitle">IDIOM SHOOTER · GESTURE CONTROL</div>
-    <div class="start-hint">伸出食指 · 懸停難度 1.5 秒 · 開始遊戲</div>
+    <div class="start-hint">伸出食指 · 懸停題型 1.5 秒 · 開始遊戲</div>
 
     <!-- 玩家名稱輸入 / 登入系統預留區塊 -->
     <div id="auth-area" style="margin-top:18px;display:flex;flex-direction:column;align-items:center;gap:10px">
@@ -124,70 +125,90 @@
     </div>
 
     <div class="meta-row" style="margin-top:16px">
-      <span class="meta-tag">10 題</span>
+      <span class="meta-tag">5 題</span>
       <span class="meta-tag">15s / 題</span>
-      <span class="meta-tag">混合題型</span>
+      <span class="meta-tag">單一題型</span>
     </div>
 
-    <!--難度選擇-->
+    <!--題型選擇（選好直接開始該題型）-->
     <div style="margin-top:20px;display:flex;flex-direction:column;align-items:center;gap:12px">
-      <div style="font-family:var(--font-mono);font-size:.68rem;color:var(--muted);letter-spacing:.15em">選擇難度</div>
-      <div id="difficulty-btns" style="display:flex;gap:18px">
+      <div style="font-family:var(--font-mono);font-size:.68rem;color:var(--muted);letter-spacing:.15em">選擇題型</div>
+      <div id="qtype-btns" style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center">
 
-        <div class="diff-btn" data-grade="elementary_low"
-             style="position:relative;width:80px;height:44px;display:flex;
+        <div class="diff-btn" data-choice="zhuyin"
+             style="position:relative;width:96px;height:44px;display:flex;
                     align-items:center;justify-content:center;
                     font-family:var(--font-mono);font-size:.85rem;
                     color:var(--muted);user-select:none;border-radius:5px;
                     border:1px solid rgba(0,229,160,0.2);transition:color .15s">
-          <span style="position:relative;z-index:1">簡單</span>
-          <svg style="position:absolute;inset:-6px;width:92px;height:56px;
-                      pointer-events:none;overflow:visible" viewBox="0 0 92 56" fill="none">
-            <rect x="4" y="4" width="84" height="48" rx="5"
+          <span style="position:relative;z-index:1">注音題</span>
+          <svg style="position:absolute;inset:-6px;width:108px;height:56px;
+                      pointer-events:none;overflow:visible" viewBox="0 0 108 56" fill="none">
+            <rect x="4" y="4" width="100" height="48" rx="5"
                   stroke="rgba(0,229,160,.12)" stroke-width="3" fill="none"/>
-            <rect class="diff-ring" x="4" y="4" width="84" height="48" rx="5"
+            <rect class="diff-ring" x="4" y="4" width="100" height="48" rx="5"
                   stroke="#00e5a0" stroke-width="3" fill="none"
-                  data-circ="264" stroke-dasharray="264" stroke-dashoffset="264"
+                  data-circ="296" stroke-dasharray="296" stroke-dashoffset="296"
                   stroke-linecap="round"
                   style="filter:drop-shadow(0 0 6px #00e5a0);
                          transition:stroke-dashoffset .05s linear"/>
           </svg>
         </div>
 
-        <div class="diff-btn" data-grade="elementary_high"
-             style="position:relative;width:80px;height:44px;display:flex;
+        <div class="diff-btn" data-choice="typo"
+             style="position:relative;width:96px;height:44px;display:flex;
                     align-items:center;justify-content:center;
                     font-family:var(--font-mono);font-size:.85rem;
                     color:var(--muted);user-select:none;border-radius:5px;
                     border:1px solid rgba(0,229,160,0.2);transition:color .15s">
-          <span style="position:relative;z-index:1">中等</span>
-          <svg style="position:absolute;inset:-6px;width:92px;height:56px;
-                      pointer-events:none;overflow:visible" viewBox="0 0 92 56" fill="none">
-            <rect x="4" y="4" width="84" height="48" rx="5"
+          <span style="position:relative;z-index:1">錯字題</span>
+          <svg style="position:absolute;inset:-6px;width:108px;height:56px;
+                      pointer-events:none;overflow:visible" viewBox="0 0 108 56" fill="none">
+            <rect x="4" y="4" width="100" height="48" rx="5"
                   stroke="rgba(0,229,160,.12)" stroke-width="3" fill="none"/>
-            <rect class="diff-ring" x="4" y="4" width="84" height="48" rx="5"
+            <rect class="diff-ring" x="4" y="4" width="100" height="48" rx="5"
                   stroke="#00e5a0" stroke-width="3" fill="none"
-                  data-circ="264" stroke-dasharray="264" stroke-dashoffset="264"
+                  data-circ="296" stroke-dasharray="296" stroke-dashoffset="296"
                   stroke-linecap="round"
                   style="filter:drop-shadow(0 0 6px #00e5a0);
                          transition:stroke-dashoffset .05s linear"/>
           </svg>
         </div>
 
-        <div class="diff-btn" data-grade="junior"
-             style="position:relative;width:80px;height:44px;display:flex;
+        <div class="diff-btn" data-choice="application"
+             style="position:relative;width:96px;height:44px;display:flex;
                     align-items:center;justify-content:center;
                     font-family:var(--font-mono);font-size:.85rem;
                     color:var(--muted);user-select:none;border-radius:5px;
                     border:1px solid rgba(0,229,160,0.2);transition:color .15s">
-          <span style="position:relative;z-index:1">困難</span>
-          <svg style="position:absolute;inset:-6px;width:92px;height:56px;
-                      pointer-events:none;overflow:visible" viewBox="0 0 92 56" fill="none">
-            <rect x="4" y="4" width="84" height="48" rx="5"
+          <span style="position:relative;z-index:1">應用題</span>
+          <svg style="position:absolute;inset:-6px;width:108px;height:56px;
+                      pointer-events:none;overflow:visible" viewBox="0 0 108 56" fill="none">
+            <rect x="4" y="4" width="100" height="48" rx="5"
                   stroke="rgba(0,229,160,.12)" stroke-width="3" fill="none"/>
-            <rect class="diff-ring" x="4" y="4" width="84" height="48" rx="5"
+            <rect class="diff-ring" x="4" y="4" width="100" height="48" rx="5"
                   stroke="#00e5a0" stroke-width="3" fill="none"
-                  data-circ="264" stroke-dasharray="264" stroke-dashoffset="264"
+                  data-circ="296" stroke-dasharray="296" stroke-dashoffset="296"
+                  stroke-linecap="round"
+                  style="filter:drop-shadow(0 0 6px #00e5a0);
+                         transition:stroke-dashoffset .05s linear"/>
+          </svg>
+        </div>
+
+        <div class="diff-btn" data-choice="compose"
+             style="position:relative;width:96px;height:44px;display:flex;
+                    align-items:center;justify-content:center;
+                    font-family:var(--font-mono);font-size:.85rem;
+                    color:var(--muted);user-select:none;border-radius:5px;
+                    border:1px solid rgba(0,229,160,0.2);transition:color .15s">
+          <span style="position:relative;z-index:1">成語題</span>
+          <svg style="position:absolute;inset:-6px;width:108px;height:56px;
+                      pointer-events:none;overflow:visible" viewBox="0 0 108 56" fill="none">
+            <rect x="4" y="4" width="100" height="48" rx="5"
+                  stroke="rgba(0,229,160,.12)" stroke-width="3" fill="none"/>
+            <rect class="diff-ring" x="4" y="4" width="100" height="48" rx="5"
+                  stroke="#00e5a0" stroke-width="3" fill="none"
+                  data-circ="296" stroke-dasharray="296" stroke-dashoffset="296"
                   stroke-linecap="round"
                   style="filter:drop-shadow(0 0 6px #00e5a0);
                          transition:stroke-dashoffset .05s linear"/>
@@ -276,25 +297,9 @@
       <div class="explanation-text" id="explanation-text"></div>
     </div>
 
-    <!-- 學習卡（答錯/超時，有 teaching 資料時顯示） -->
+    <!-- 互動學習卡（答錯/超時，有 teaching 資料時顯示；內容由 static/learncard.js 產生） -->
     <div id="result-learn" style="display:none">
-      <!-- 一般教學卡（compose 答錯） -->
-      <div id="learn-general">
-        <div class="learn-idiom"     id="learn-idiom"></div>
-        <div class="learn-meaning"   id="learn-meaning"></div>
-        <div class="learn-breakdown" id="learn-breakdown"></div>
-        <div class="learn-example"   id="learn-example"   style="display:none"></div>
-      </div>
-      <!-- 錯字辨識教學卡（typo 答錯，字卡＋錯字辨析） -->
-      <div id="learn-typo" style="display:none">
-        <div class="learn-typo-chars" id="learn-typo-chars"></div>
-        <div class="note-list" id="learn-typo-note" style="display:none"></div>
-      </div>
-      <!-- 應用題教學卡（application 答錯，例句＋選項辨析） -->
-      <div id="learn-application" style="display:none">
-        <div class="learn-app-example" id="learn-app-example" style="display:none"></div>
-        <div class="note-list" id="learn-app-list" style="display:none"></div>
-      </div>
+      <div id="learn-interactive"></div>
     </div>
 
     <div id="result-next-hint">
@@ -315,6 +320,12 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- 學習卡看完後：答案卡左右兩側直式滿版都是「進入下一題」區（準心停在任一側就開始計時，不限上下位置） -->
+<div id="next-bar" style="display:none">
+  <div class="nb-side left"><div class="nb-fill"></div><span class="nb-text">停留<span class="tcy">1.5</span>秒 進入下一題</span></div>
+  <div class="nb-side right"><div class="nb-fill"></div><span class="nb-text">停留<span class="tcy">1.5</span>秒 進入下一題</span></div>
 </div>
 
 <!-- 最終結果 -->
@@ -360,7 +371,7 @@
 </div>
 
 <!-- 學習顧問室入口（首頁右上角，準心懸停 1.5 秒進入） -->
-<div id="advisor-entry" class="diff-btn" data-grade="advisor"
+<div id="advisor-entry" class="diff-btn" data-choice="advisor"
      style="position:fixed;top:48px;right:20px;z-index:15;width:220px;height:64px;
             display:none;flex-direction:row;align-items:center;justify-content:center;
             gap:10px;font-family:var(--font-mono);font-size:.85rem;color:var(--muted);
@@ -430,6 +441,7 @@
 <script src="/static/aim.js"></script>
 <script src="/static/timer.js"></script>
 <script src="/static/advisor.js"></script>
+<script src="/static/learncard.js"></script>
 <script src="/static/game.js"></script>
 <script src="/static/volume.js"></script>
 </body>

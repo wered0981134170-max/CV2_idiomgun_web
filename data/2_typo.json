@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "idiom": "杞人憂天",
+    "questions": {
+      "typo": {
+        "question": "杞人_天",
+        "answer": "憂",
+        "options": ["優", "攸", "悠"]
+      }
+
+    }
+  },
+  {
+    "id": 2,
+    "idiom": "水落石出",
+    "questions": {
+      "typo": {
+        "question": "水_石出",
+        "answer": "落",
+        "options": ["洛", "若", "偌"]
+      }
+
+    }
+  },
+  {
+    "id": 3,
+    "idiom": "口若懸河",
+    "questions": {
+      "typo": {
+        "question": "口若_河",
+        "answer": "懸",
+        "options": ["縣", "旋", "弦"]
+      }
+      
+    }
+  },
+  {
+    "id": 4,
+    "idiom": "別開生面",
+    "questions": {
+      "typo": {
+        "question": "別開_面",
+        "answer": "生",
+        "options": ["身", "昇", "勝"]
+      }
+
+    }
+  },
+  {
+    "id": 5,
+    "idiom": "不言而喻",
+    "questions": {
+      "typo": {
+        "question": "不言而_",
+        "answer": "喻",
+        "options": ["愈", "瑜", "逾"]
+      }
+
+    }
+  }
+]

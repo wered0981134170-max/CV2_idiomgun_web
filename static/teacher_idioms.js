@@ -6,7 +6,7 @@
 
   const drawer = $('drawer');
   let current  = null;     
-  let tab      = 'typo';    
+  let tab      = 'zhuyin';    
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -52,11 +52,18 @@
     const dl = $('question');
     dl.replaceChildren();
     if (!q) {
-      dl.append(el('p', 'hint', '這個難度還沒有這種題目'));
+      dl.append(el('p', 'hint', '這個成語還沒有這種題目'));
       return;
     }
     const opts = q.options || [];
-    if (tab === 'typo') {
+    if (tab === 'zhuyin') {
+      const raw = q.question || '';
+      const at  = raw.indexOf('_') - 1;
+      addField(dl, '題目', raw.replace('_', ''));
+      addField(dl, '考的字', at >= 0 ? raw[at] : null);
+      addField(dl, '正確注音', q.answer);
+      addField(dl, '錯的注音', opts.length ? chips(opts.filter(o => o !== q.answer)) : null);
+    } else if (tab === 'typo') {
       addField(dl, '題目', (q.question || '').replace('_', '＿'));
       addField(dl, '正確字', q.answer);
       addField(dl, '錯字選項', opts.length ? chips(opts) : null);
@@ -117,7 +124,7 @@
   const addBtn   = $('add-btn');
   const addForm  = $('add-form');
   const addInput = $('add-input');
-  const TARGET   = 'elementary_low';
+  const TARGET   = 'all';
 
   function syncAddBtn() {
     addBtn.textContent = addInput.value.trim() ? '新增成語' : '輸入成語';

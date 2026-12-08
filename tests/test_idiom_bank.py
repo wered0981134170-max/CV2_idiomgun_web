@@ -12,47 +12,37 @@ def _q(kind):
     return {"question": f"{kind}題", "answer": "甲", "options": ["乙", "丙"]}
 
 
-def _row(idiom, meaning="", teaching=None, kinds=("typo", "compose", "application")):
-    qs = {k: _q(k) for k in kinds}
-    if teaching:
-        qs["teaching"] = teaching
-    return {"idiom": idiom, "meaning": meaning, "questions": qs}
+def _row(idiom, meaning="", teaching=None, kinds=("zhuyin", "typo", "application", "compose")):
+    return {"idiom": idiom, "meaning": meaning, "teaching": teaching,
+            "questions": {k: _q(k) for k in kinds}}
 
 
-def test_columns_keep_duplicates_in_order():
-    bank = build_idiom_bank({
-        "elementary_low":  [_row("甲乙丙丁"), _row("惱羞成怒")],
-        "elementary_high": [_row("惱羞成怒"), _row("雪上加霜 ")],
-    })
+def test_single_column_dedupes_and_strips():
+    bank = build_idiom_bank([_row("甲乙丙丁"), _row("惱羞成怒"), _row("惱羞成怒"), _row("雪上加霜 ")])
     assert [(c["label"], c["idioms"]) for c in bank["columns"]] == [
-        ("簡單", ["甲乙丙丁", "惱羞成怒"]),
-        ("中等", ["惱羞成怒", "雪上加霜"]),         # 重複的照樣列出，前後空白去掉
-        ("困難", []),
-    ]
+        ("題庫", ["甲乙丙丁", "惱羞成怒", "雪上加霜"])]
 
 
-def test_learning_is_one_copy_per_idiom_questions_are_per_grade():
+def test_learning_and_questions_per_idiom():
     teaching = {"example": "例句", "breakdown": [{"char": "惱", "meaning": "生氣"}]}
-    bank = build_idiom_bank({
-        "elementary_low":  [_row("惱羞成怒", meaning="", teaching=teaching)],
-        "elementary_high": [_row("惱羞成怒", meaning="因羞愧而發怒", kinds=("typo",))],
-    })
+    bank = build_idiom_bank([_row("惱羞成怒", meaning="因羞愧而發怒", teaching=teaching, kinds=("zhuyin", "typo"))])
     assert bank["learning"] == {"惱羞成怒": {
         "meaning": "因羞愧而發怒", "example": "例句",
         "breakdown": [{"char": "惱", "meaning": "生氣"}]}}
-    assert set(bank["questions"]["elementary_low"]["惱羞成怒"]) == {"typo", "compose", "application"}
-    assert set(bank["questions"]["elementary_high"]["惱羞成怒"]) == {"typo"}
+    assert set(bank["questions"]["all"]["惱羞成怒"]) == {"zhuyin", "typo"}
 
 
 def test_meaning_falls_back_to_teaching_plain():
-    bank = build_idiom_bank({"junior": [_row("前倨後恭", teaching={"plain": "白話"})]})
+    bank = build_idiom_bank([_row("前倨後恭", teaching={"plain": "白話"})])
     assert bank["learning"]["前倨後恭"]["meaning"] == "白話"
 
 
 def test_real_json_data_builds():
-    bank = build_idiom_bank(question_type.questions_data)
-    assert all(c["idioms"] for c in bank["columns"])
-    assert bank["learning"]["兩敗俱傷"]["example"]
+    bank = build_idiom_bank(question_type.get_idioms())
+    assert bank["columns"][0]["idioms"] == ["杞人憂天", "水落石出", "口若懸河", "別開生面", "不言而喻"]
+    assert bank["learning"]["杞人憂天"]["example"]
+    assert all(set(q) == {"zhuyin", "typo", "application", "compose"}
+               for q in bank["questions"]["all"].values())
 
 
 # ── 頁面 ──────────────────────────────────────────────────────
@@ -62,12 +52,11 @@ def test_idioms_page_requires_login(client):
 
 
 def test_idioms_page_lists_columns_and_embeds_safe_json(client, monkeypatch):
-    data = {"elementary_low": [_row("惱羞成怒", meaning="</script><b>x</b>")],
-            "elementary_high": [_row("惱羞成怒")], "junior": []}
-    monkeypatch.setattr(question_type, "get_idioms", lambda g: data[g])
+    data = [_row("惱羞成怒", meaning="</script><b>x</b>"), _row("雪上加霜")]
+    monkeypatch.setattr(question_type, "get_idioms", lambda: data)
     _login(client, "admin@x.tw")
     html = client.get("/teacher/idioms").get_data(as_text=True)
-    assert html.count('class="idiom-item"') == 2                      # 簡單、中等各一個
+    assert html.count('class="idiom-item"') == 2
     assert "</script><b>x</b>" not in html                             # tojson 會跳脫
     raw = re.search(r'<script id="idiom-data" type="application/json">(.*?)</script>', html, re.S).group(1)
     assert json.loads(raw)["learning"]["惱羞成怒"]["meaning"] == "</script><b>x</b>"

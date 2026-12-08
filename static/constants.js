@@ -21,8 +21,8 @@ const $ = id => document.getElementById(id);
 const show = el => { if (el) el.style.display = ''; };
 const hide = el => { if (el) el.style.display = 'none'; };
 
-// ── 難度選擇狀態 ─────────────────────────────────────────
-let selectedDifficulty = 'elementary_high';
+// ── 題型選擇狀態（zhuyin / typo / application / compose） ─
+let selectedType = 'zhuyin';
 
 // ── 遊戲層顯示切換 ────────────────────────────────────────
 const showGame    = () => { $('game-layer').style.visibility = 'visible'; $('game-layer').style.pointerEvents = 'auto'; };

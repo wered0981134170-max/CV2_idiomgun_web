@@ -1,6 +1,10 @@
 """
 import_idioms.py  ── 一次性：把 data/*.json 匯入 Supabase 的 idioms 表
 
+⚠ 已停用：題庫改成「單一題庫 × 題型」（data/1_zhuyin.json … 5_teaching.json），
+  而 idioms 表仍是依 grade（難度）設計的。遊戲目前直接讀 JSON。
+  要改回 Supabase 需先調整 idioms 表結構，再改寫這支腳本。
+
 用法（在專案根目錄）：
   python -m scripts.import_idioms --dry-run        # 只驗證、列報告，不連線寫入
   python -m scripts.import_idioms                  # 匯入（已存在的成語會跳過）
@@ -26,7 +30,9 @@ try:
 except ImportError:
     pass
 
-from idiom.question_type import DATA_DIR, FILES          # noqa: E402
+from idiom.question_type import DATA_DIR                 # noqa: E402
+
+FILES: dict = {}    # 舊的「難度 → 檔名」對應已移除，見檔頭說明
 from idiom.validators import strip_strings, validate_questions  # noqa: E402
 
 
@@ -65,6 +71,7 @@ def main():
     ap.add_argument("--yes", action="store_true")
     ap.add_argument("--source", default="teacher", choices=["moe", "ai", "teacher"])
     args = ap.parse_args()
+    sys.exit("此腳本已停用：題庫已改為題型制，idioms 表尚未配合調整（見檔頭說明）")
 
     rows, report = build_rows(args.source)
     print(f"讀到 {len(rows)} 個成語")

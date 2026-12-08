@@ -3,16 +3,15 @@ routes.py  ── 所有 Flask 路由（純前端主導架構）
 
 後端只做三件事：
   1. 提供首頁 HTML
-  2. /get_all_questions  一次吐出所有題目給前端
+  2. /get_all_questions?type=<題型>  一次吐出該題型的所有題目給前端
   3. /leaderboard        排行榜讀寫（已識別學生自動帶入班級座號姓名）
 遊戲狀態（進度、分數、計時）全部由前端 JavaScript 管理。
 """
 
 from flask import Blueprint, render_template, jsonify, request, session
 
-from .question_type import get_questions_by_grade
+from .question_type import QUESTION_TYPES, get_questions_by_type
 from .db import save_score, get_top, reset_table
-from .config import Config
 from .class_name import normalize_class_name
 from .teacher_auth import admin_required
 
@@ -28,9 +27,9 @@ def index():
 # ── 題目 API（一次全給） ─────────────────────────
 @main_bp.route("/get_all_questions", methods=["GET"])
 def get_all_questions():
-    grade = request.args.get("grade", Config.ACTIVE_GRADE)
-    if grade not in ("elementary_low", "elementary_high", "junior"):
-        grade = Config.ACTIVE_GRADE
+    qtype = request.args.get("type", "zhuyin")
+    if qtype not in QUESTION_TYPES:
+        qtype = "zhuyin"
 
     try:
         n = int(request.args.get("n", 5))
@@ -38,11 +37,10 @@ def get_all_questions():
         n = 5
     n = max(1, min(n, 10))
 
-    questions = get_questions_by_grade(grade=grade, n=n)
+    questions = get_questions_by_type(qtype, n=n)
 
     keys = ["type", "idiom", "display", "options", "answer",
-            "correct_char", "hint", "meaning", "explanation", "difficulty",
-            "teaching"]
+            "correct_char", "target_index", "hint", "meaning", "teaching"]
     return jsonify({
         "total": len(questions),
         "questions": [{k: q.get(k) for k in keys} for q in questions],
@@ -73,8 +71,8 @@ def leaderboard_post():
         seat_no    = None
         name       = (data.get("name") or "").strip()[:20] or "匿名"
 
-    grade = data.get("grade") or None
-    if grade not in ("elementary_low", "elementary_high", "junior", None):
+    grade = data.get("grade") or None      # 目前存的是題型（zhuyin / typo / application / compose）
+    if grade not in QUESTION_TYPES:
         grade = None
 
     try:

@@ -14,6 +14,10 @@ const Game = (() => {
   let startHover        = null;
   let resultHover       = null;
   let resultHoverTime   = HOVER_TIME;
+  let learnActive       = false;   // 互動學習卡進行中
+  let learnUnlocked     = false;   // 學習卡全部看完，可以繼續
+  let unlockAt          = 0;       // 看完的時間點（下半部判定區淡入用）
+  const NEXT_BAR_DELAY  = 1000;    // 判定區出現後 1 秒才開始計時
   let fh                = null;
   let gameStartTime     = 0;
   let allQuestions      = [];
@@ -41,11 +45,11 @@ const Game = (() => {
     fh = requestAnimationFrame(frame);
   }
 
-  // ── 開始畫面（懸停難度按鈕 1.5 秒開始） ─────────────────
+  // ── 開始畫面（懸停題型按鈕 1.5 秒開始） ─────────────────
   function doStart(gs) {
     const diffBtns = Array.from(document.querySelectorAll('.diff-btn')).map(el => {
       const r = el.getBoundingClientRect();
-      return { el, grade: el.dataset.grade, mode: el.dataset.mode || 'normal',
+      return { el, choice: el.dataset.choice,
                x1: r.left, y1: r.top, x2: r.right, y2: r.bottom };
     });
 
@@ -70,10 +74,10 @@ const Game = (() => {
     Cursor.update(gs.x, gs.y, gs.thumbActive, 0);
 
     if (aim.fired) {
-      const grade = diffBtns[aim.target].grade;
+      const choice = diffBtns[aim.target].choice;
       Aim.reset();
-      if (grade === 'advisor') { enterAdvisor(); return; }
-      selectedDifficulty = grade;
+      if (choice === 'advisor') { enterAdvisor(); return; }
+      selectedType = choice;
       beginGame();
     }
   }
@@ -119,12 +123,46 @@ const Game = (() => {
     }
   }
 
-  // ── 結果畫面（手動繼續） ─────────────────────────────────
+  // ── 結果畫面 ─────────────────────────────────────────────
+  //   答對：1.5 秒自動下一題
+  //   答錯／超時（有教學資料）：互動學習卡，全部看完才出現「繼續」鈕
   function doResult(gs) {
     if (autoNextTimer !== null || proceedLock) return;
-    const ring = $('result-ring'), CIRC = 226.19;
+
+    if (learnActive) {
+      const st = LearnCard.update(gs);
+      Cursor.update(gs.x, gs.y, gs.thumbActive, st.prog);     // 準心圓環顯示停留進度
+      if (!learnUnlocked) {
+        if (!st.done) return;
+        unlockContinue();
+      }
+      // 答案卡左右兩側直式滿版：準心停在任一側（不管上下）1.5 秒就到下一題。
+      // 正下方容易超出鏡頭範圍、手會失靈；兩側讓學生把手收回休息位就能換題。
+      // 剛看完最後一格時準心可能已經在判定區 → 先淡入 1 秒才開始計時，讓學生看到剛出現的答案
+      const bar = $('next-bar');
+      const L   = bar.querySelector('.nb-side.left').getBoundingClientRect();
+      const R   = bar.querySelector('.nb-side.right').getBoundingClientRect();
+      const on  = gs.thumbActive && performance.now() - unlockAt >= NEXT_BAR_DELAY
+                                 && (gs.x <= L.right || gs.x >= R.left);
+      bar.classList.toggle('hover', on);
+      if (on) {
+        if (!resultHover) resultHover = performance.now();
+        const p = Math.min((performance.now() - resultHover) / 1000 / HOVER_TIME, 1);
+        setNextFill(p);
+        if (p >= 1) { resultHover = null; proceedNext(); }
+      } else {
+        resultHover = null;
+        setNextFill(0);
+      }
+      return;
+    }
     Cursor.update(gs.x, gs.y, gs.thumbActive, 0);
-    if (gs.thumbActive) {
+    holdToContinue(gs.thumbActive);
+  }
+
+  function holdToContinue(active) {
+    const ring = $('result-ring'), CIRC = 226.19;
+    if (active) {
       if (!resultHover) resultHover = performance.now();
       const p = Math.min((performance.now() - resultHover) / 1000 / resultHoverTime, 1);
       ring.style.strokeDashoffset = CIRC * (1 - p);
@@ -133,6 +171,42 @@ const Game = (() => {
       resultHover = null;
       ring.style.strokeDashoffset = CIRC;
     }
+  }
+
+  function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+
+  function unlockContinue() {
+    learnUnlocked = true;
+    unlockAt      = performance.now();
+    resultHover   = null;
+    setNextFill(0);
+    // 兩側寬度 = 答案卡左右剩下的空間（至少 8vw，卡片太寬時也留得出判定區）
+    const card = $('result-card').getBoundingClientRect();
+    const minW = window.innerWidth * 0.08;
+    $('next-bar').querySelector('.nb-side.left').style.width  = Math.max(card.left, minW) + 'px';
+    $('next-bar').querySelector('.nb-side.right').style.width = Math.max(window.innerWidth - card.right, minW) + 'px';
+    $('next-bar').classList.remove('hover');
+    $('next-bar').style.display = 'block';
+  }
+
+  // 學習卡一定要整張看得到（不能往下滑）：比畫面高就再縮小到剛好放得下
+  function fitLearnCard() {
+    const card  = $('result-card');
+    const base  = parseFloat(getComputedStyle(card).zoom) || 1;
+    const h     = card.getBoundingClientRect().height;   // zoom 後的實際高度
+    const avail = window.innerHeight * 0.94;
+    if (h > avail) card.style.zoom = (base * avail / h).toFixed(3);
+  }
+
+  function setNextFill(p) {
+    document.querySelectorAll('#next-bar .nb-fill').forEach(f => { f.style.height = (p * 100) + '%'; });
+  }
+
+  function endLearn() {
+    learnActive = false; learnUnlocked = false;
+    LearnCard.stop();
+    hide($('next-bar'));
+    show($('result-next-hint'));
   }
 
   // ── 碰撞偵測 ─────────────────────────────────────────────
@@ -192,13 +266,19 @@ const Game = (() => {
       $('idiom-template').style.display = '';
       $('corners').style.display        = '';
 
-      $('idiom-template').innerHTML = q.display.replace(/__/g,
-        '<span class="blank" style="border-bottom:2px solid var(--neon-b);color:var(--neon-b);text-shadow:var(--glow-b)">＿＿</span>'
-      );
-      $('idiom-template').style.fontSize     = 'clamp(1.2rem, 2.5vw, 2rem)';
-      $('idiom-template').style.letterSpacing = '0.05em';
-      $('idiom-template').style.maxWidth     = '60vw';
-      $('idiom-template').style.textAlign    = 'center';
+      if (q.type === 'zhuyin') {
+        $('idiom-template').innerHTML = [...q.display].map((ch, i) =>
+          i === q.target_index ? `<span class="zy-target">${ch}<span class="zy-ask">_</span></span>` : ch
+        ).join('');
+      } else {
+        $('idiom-template').innerHTML = q.display.replace(/__/g,
+          '<span class="blank" style="border-bottom:2px solid var(--neon-b);color:var(--neon-b);text-shadow:var(--glow-b)">＿＿</span>'
+        );
+        $('idiom-template').style.fontSize     = 'clamp(1.2rem, 2.5vw, 2rem)';
+        $('idiom-template').style.letterSpacing = '0.05em';
+        $('idiom-template').style.maxWidth     = '60vw';
+        $('idiom-template').style.textAlign    = 'center';
+      }
 
       q.options.slice(0, 4).forEach((opt, i) => {
         const d = document.createElement('div');
@@ -221,7 +301,7 @@ const Game = (() => {
   async function beginGame() {
     let data;
     try {
-      const res = await fetch(`/get_all_questions?grade=${selectedDifficulty}&n=5`);
+      const res = await fetch(`/get_all_questions?type=${selectedType}&n=5`);
       if (!res.ok) throw new Error(res.status);
       data = await res.json();
     } catch (e) {
@@ -291,6 +371,7 @@ const Game = (() => {
       qType:       currentQ.type,
       chosen:      chosen,
       wrongChar:   currentQ.type === 'wrong' ? currentQ.answer : null,
+      targetIndex: currentQ.target_index ?? null,
       teaching:    currentQ.teaching || null,
       options:     currentQ.options || [],
     };
@@ -301,7 +382,7 @@ const Game = (() => {
     Advisor.record(currentQ, d);
     questionsAnswered++;
     hideGame(); hideCompose();
-    showResultCard(d, false);
+    showResultCard(d);
   }
 
   function handleTimeout() {
@@ -320,6 +401,7 @@ const Game = (() => {
       qType:       currentQ.type,
       chosen:      null,
       wrongChar:   currentQ.type === 'wrong' ? currentQ.answer : null,
+      targetIndex: currentQ.target_index ?? null,
       teaching:    currentQ.teaching || null,
       options:     currentQ.options || [],
     };
@@ -327,207 +409,64 @@ const Game = (() => {
     Advisor.record(currentQ, d);
     questionsAnswered++;
     hideGame(); hideCompose();
-    showResultCard(d, true);
-  }
-
-  // ── 學習卡（答錯／超時，附成語解析） ───────────────────────
-
-  // JSON 中 application_answers / application_notes 為 [{key: note}, ...] 格式
-  function noteFromArr(arr, key) {
-    if (!Array.isArray(arr) || !key) return null;
-    for (const obj of arr) {
-      if (obj && Object.prototype.hasOwnProperty.call(obj, key)) return obj[key];
-    }
-    return null;
-  }
-
-  function appendArrow(el, fromLabel, from, toLabel, to) {
-    el.appendChild(document.createTextNode(`　${fromLabel}`));
-    const b = document.createElement('b'); b.textContent = from; el.appendChild(b);
-    el.appendChild(document.createTextNode(` → ${toLabel}`));
-    const b2 = document.createElement('b'); b2.className = 'rs-correct'; b2.textContent = to; el.appendChild(b2);
-  }
-
-  function renderLearnHeader(status, d) {
-    const el = $('result-status');
-    el.innerHTML = '';
-    el.appendChild(document.createTextNode(status + '：'));
-
-    if (d.qType === 'wrong' && d.wrongChar && d.wrongChar !== d.correct_str) {
-      appendArrow(el, '選了', d.wrongChar, '正確答案', d.correct_str);
-      return;
-    }
-    if (d.qType === 'application' && d.chosen && d.chosen !== d.correct_str) {
-      appendArrow(el, '你選了', d.chosen, '正確答案', d.correct_str);
-      return;
-    }
-
-    if (d.chosen && d.chosen !== d.correct_str) {
-      el.appendChild(document.createTextNode('你選：'));
-      const b = document.createElement('b'); b.textContent = d.chosen; el.appendChild(b);
-      el.appendChild(document.createTextNode('　'));
-    }
-    const sub = document.createElement('span');
-    sub.className = 'rs-sub';
-    sub.appendChild(document.createTextNode('正確：'));
-    const b2 = document.createElement('b'); b2.className = 'rs-correct'; b2.textContent = d.correct_str; sub.appendChild(b2);
-    el.appendChild(sub);
-  }
-
-  // 辨析清單的單一列（正確／混淆／其他選項皆共用）
-  function noteRow(kind, tag, label, def) {
-    if (!def) return '';
-    return `<div class="note-row ${kind}">
-      <span class="note-tag">${tag}</span>
-      <span class="note-char">${label}</span>
-      <span class="note-def">${def}</span>
-    </div>`;
-  }
-
-  function renderTypoLearnCard(d) {
-    const t           = d.teaching || {};
-    const breakdown   = t.breakdown || [];
-    const correctCh   = d.correct_str;
-    const wrongCh     = d.wrongChar;
-    const chars       = breakdown.length ? breakdown.map(b => b.char) : [...(d.idiom || '')];
-
-    $('learn-typo-chars').innerHTML = chars.map(ch =>
-      `<div class="typo-char-box ${ch === correctCh ? 'hl' : ''}">${ch}</div>`
-    ).join('');
-
-    const correctNote = correctCh && t.typos_answer && t.typos_answer[correctCh];
-    const wrongNote    = wrongCh && t.options_notes && t.options_notes[wrongCh];
-
-    const rows = noteRow('correct', '正確', correctCh, correctNote)
-               + noteRow('wrong',   '混淆', wrongCh,   wrongNote);
-
-    const noteEl = $('learn-typo-note');
-    if (rows) { noteEl.innerHTML = rows; show(noteEl); }
-    else      { hide(noteEl); }
-  }
-
-  function renderApplicationLearnCard(d) {
-    const t            = d.teaching || {};
-    const correctIdiom = d.correct_str;
-    const chosenIdiom  = d.chosen;
-    const options      = (d.options && d.options.length) ? d.options : [correctIdiom];
-
-    const exEl = $('learn-app-example');
-    if (t.example) {
-      const marked = correctIdiom ? t.example.split(correctIdiom).join(`<span class="hl">${correctIdiom}</span>`) : t.example;
-      exEl.innerHTML = `<span class="ex-label">📖 完整例句</span>${marked}`;
-      show(exEl);
-    } else {
-      hide(exEl);
-    }
-
-    const rows = options.map(opt => {
-      const isCorrect     = opt === correctIdiom;
-      const isChosenWrong = !isCorrect && opt === chosenIdiom;
-      const def  = isCorrect
-        ? (noteFromArr(t.application_answers, opt) || t.plain || d.meaning || '')
-        : noteFromArr(t.application_notes, opt);
-      const kind = isCorrect ? 'correct' : (isChosenWrong ? 'wrong' : 'other');
-      const tag  = isCorrect ? '✓ 正確' : (isChosenWrong ? '✕ 你選的' : '其他選項');
-      return noteRow(kind, tag, opt, def);
-    }).join('');
-
-    const listEl = $('learn-app-list');
-    if (rows) { listEl.innerHTML = rows; show(listEl); }
-    else      { hide(listEl); }
-  }
-
-  function renderGeneralLearnCard(d) {
-    const t         = d.teaching || {};
-    const breakdown = t.breakdown || [];
-
-    // 組字題答錯時，成語中「放錯位置」的字標紅、breakdown 卡片高亮（超時未作答則全部）
-    const answer = d.correct_str || '';
-    const chosen = d.chosen || '';
-    const isWrongAt = i => d.qType === 'compose' && chosen[i] !== answer[i];
-    $('learn-idiom').innerHTML = [...(d.idiom || '')].map((ch, i) =>
-      isWrongAt(i) ? `<span class="hl">${ch}</span>` : ch).join('');
-    $('learn-meaning').textContent = t.plain || d.meaning || '';
-
-    if (breakdown.length) {
-      $('learn-breakdown').innerHTML = breakdown.map((b, i) =>
-        `<div class="learn-char ${isWrongAt(i) ? 'hl' : ''}">
-           <div class="lc-char">${b.char}</div>
-           <div class="lc-def">${b.meaning || ''}</div>
-         </div>`
-      ).join('');
-      show($('learn-breakdown'));
-    } else {
-      hide($('learn-breakdown'));
-    }
-
-    const exEl = $('learn-example');
-    if (t.example) { exEl.textContent = `💬 ${t.example}`; show(exEl); }
-    else            hide(exEl);
-  }
-
-  function renderLearnCard(d) {
-    hide($('learn-general')); hide($('learn-typo')); hide($('learn-application'));
-    if (d.qType === 'wrong') {
-      show($('learn-typo'));
-      renderTypoLearnCard(d);
-    } else if (d.qType === 'application') {
-      show($('learn-application'));
-      renderApplicationLearnCard(d);
-    } else {
-      show($('learn-general'));
-      renderGeneralLearnCard(d);
-    }
+    showResultCard(d);
   }
 
   // ── 結果卡片 ─────────────────────────────────────────────
-  function showResultCard(d, autoNext) {
+  function showResultCard(d) {
     const isLearn = (d.result === 'wrong' || d.result === 'timeout') && !!d.teaching;
     $('result-card').className = 'result-card ' + d.result + (isLearn ? ' learn' : '');
+    $('result-card').style.zoom = '';            // 清掉上一張學習卡的自動縮放
 
     const msgs = {
-      correct: ['○ 答對了！', d.meaning || `錯字正是「${d.correct_str}」`, 'correct'],
+      correct: ['○ 答對了！', d.meaning || `正確答案是「${d.correct_str}」`, 'correct'],
       wrong:   ['✕ 答錯了',   d.meaning || `正確答案是「${d.correct_str}」`, 'wrong'],
       timeout: ['⏱ 時間到',   d.meaning || `正確答案是「${d.correct_str}」`, 'timeout'],
     };
     const [status, detail, cls] = msgs[d.result] || msgs.timeout;
-    $('result-status').className = 'result-status ' + cls;
+    $('result-status').className   = 'result-status ' + cls;
+    $('result-status').textContent = status;
+    $('result-next-hint').classList.remove('ready', 'hover');
+    resultHover = null;
+    $('result-ring').style.strokeDashoffset = '226.19';
 
     if (isLearn) {
-      renderLearnHeader(status, d);
-      renderLearnCard(d);
+      // 標題只寫「答錯了」，答案要學生自己推珠子看出來
       hide($('result-detail')); hide($('result-idiom')); hide($('result-explanation'));
       show($('result-learn'));
-    } else {
-      $('result-status').textContent = status;
-      $('result-detail').textContent = detail;
-      $('result-idiom').textContent  = `成語：${d.idiom}　分數：${d.score}`;
-      show($('result-detail')); show($('result-idiom'));
-      hide($('result-learn'));
-
-      const expEl = $('result-explanation'), expText = $('explanation-text');
-      if ((d.result === 'wrong' || d.result === 'timeout') && d.explanation) {
-        expText.textContent = d.explanation; show(expEl);
-      } else {
-        hide(expEl);
-      }
+      show($('screen-result'));                  // 先顯示，軌道才量得到位置
+      LearnCard.start(d, $('learn-interactive'));
+      fitLearnCard();
+      learnActive = true; learnUnlocked = false;
+      resultHoverTime = HOVER_TIME;
+      hide($('result-next-hint'));               // 學習卡不放卡內按鈕，看完後改用下方滿版區
+      hide($('next-bar'));
+      $('result-card').scrollTop = 0;
+      return;
     }
 
-    resultHoverTime = (d.result === 'wrong') ? 5.0 : HOVER_TIME;
+    show($('result-next-hint'));
+    $('result-detail').textContent = detail;
+    $('result-idiom').textContent  = `成語：${d.idiom}　分數：${d.score}`;
+    show($('result-detail')); show($('result-idiom'));
+    hide($('result-learn'));
+    const expEl = $('result-explanation');
+    if (d.result !== 'correct' && d.explanation) { $('explanation-text').textContent = d.explanation; show(expEl); }
+    else hide(expEl);
 
-    if (autoNext) {
+    const autoMs = d.result === 'correct' ? 1500 : d.result === 'timeout' ? 2000 : 0;
+    if (autoMs) {
       hide($('result-next')); hide($('result-ring-wrap'));
       show($('result-auto-hint'));
-      $('result-auto-hint').textContent = '2 秒後自動繼續...';
-      autoNextTimer = setTimeout(() => { autoNextTimer = null; proceedNext(); }, 2000);
+      $('result-auto-hint').textContent = d.result === 'correct' ? '1.5 秒後進入下一題...' : '2 秒後自動繼續...';
+      autoNextTimer = setTimeout(() => { autoNextTimer = null; proceedNext(); }, autoMs);
     } else {
-      const secLabel = resultHoverTime === 5.0 ? '5' : '1.5';
-      $('result-next').textContent = `▶ 伸出食指 ${secLabel} 秒繼續`;
+      // 答錯但沒有教學資料：維持原本「伸出食指 5 秒繼續」
+      resultHoverTime = 5.0;
+      $('result-next').textContent = '▶ 伸出食指 5 秒繼續';
       show($('result-next'));
       $('result-ring-wrap').style.display = 'flex';
       hide($('result-auto-hint'));
-      $('result-ring').style.strokeDashoffset = '226.19';
-      resultHover = null;
     }
     show($('screen-result'));
   }
@@ -537,6 +476,7 @@ const Game = (() => {
     proceedLock = true;
     if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
     hide($('screen-result'));
+    endLearn();
     resultHover = null;
     if (questionsAnswered >= TOTAL_Q) { showFinal(score); return; }
     loadNextQuestion();
@@ -545,6 +485,7 @@ const Game = (() => {
   // ── 結算 ─────────────────────────────────────────────────
   function showFinal(score) {
     state = 'final'; proceedLock = false;
+    endLearn();
     if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
     hideGame();
     hide($('hud')); hide($('timer-bar-wrap')); hide($('hint-text')); hide($('screen-result'));
@@ -571,7 +512,7 @@ const Game = (() => {
     fetch('/leaderboard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: playerName, score, total: TOTAL_Q * 10, duration: durationSec, grade: selectedDifficulty }),
+      body: JSON.stringify({ name: playerName, score, total: TOTAL_Q * 10, duration: durationSec, grade: selectedType }),
     })
     .then(r => r.json())
     .then(saved => loadFinalLeaderboard(score, saved?.entry?.id))
@@ -639,6 +580,7 @@ const Game = (() => {
     $('compose-hint').textContent = q.display;
     renderComposeSlots();
     renderComposePool();
+    $('compose-pool').classList.remove('locked');
     $('compose-done-wrap').style.visibility = 'hidden';
     $('compose-drag').style.display         = 'none';
   }
@@ -710,7 +652,9 @@ const Game = (() => {
     const targets    = [];
 
     if (!isDragging) {
-      document.querySelectorAll('.pool-char').forEach(el => {
+      // 四格都填滿就不能再拿字（否則拿起來沒地方放，會卡住）
+      const full = composeSt.slots.every(s => s !== null);
+      if (!full) document.querySelectorAll('.pool-char').forEach(el => {
         const r = el.getBoundingClientRect();
         targets.push({ type: 'pool', idx: +el.dataset.poolIdx, el,
                        x1: r.left, y1: r.top, x2: r.right, y2: r.bottom });
@@ -822,13 +766,14 @@ const Game = (() => {
         teaching:    currentQ.teaching || null,
       };
       Advisor.record(currentQ, cd);
-      showResultCard(cd, false);
+      showResultCard(cd);
     }
   }
 
   function checkComposeComplete() {
     const done = composeSt.slots.every(s => s !== null);
     $('compose-done-wrap').style.visibility = done ? 'visible' : 'hidden';
+    $('compose-pool').classList.toggle('locked', done);   // 填滿時字池變暗、不能拿
   }
 
   // ── 重置 / 初始化 ─────────────────────────────────────────
@@ -836,6 +781,7 @@ const Game = (() => {
     cancelAnimationFrame(fh);
     if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
     Timer.stop();
+    endLearn();
     state = 'start'; currentQ = null;
     questionsAnswered = 0; actionLock = false; proceedLock = false;
     allQuestions = []; score = 0; gameStartTime = 0;

@@ -17,6 +17,12 @@ from .db import _fmt
 TW = timezone(timedelta(hours=8))       # 固定 UTC+8，不依賴系統時區資料
 UNCLASSIFIED = "未分類"
 GRADE_LABELS = {
+    # 現行：scores.grade 存的是題型
+    "zhuyin":          "注音題",
+    "typo":            "錯字題",
+    "application":     "應用題",
+    "compose":         "成語題",
+    # 舊紀錄：改成題型制之前存的是難度
     "elementary_low":  "國小低年級",
     "elementary_high": "國小高年級",
     "junior":          "國中",

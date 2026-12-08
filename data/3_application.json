@@ -1,0 +1,78 @@
+[
+  {
+    "id": 1,
+    "idiom": "杞人憂天",
+    "questions": {
+      "application": {
+        "question": "這座吊橋牢得很，不會無緣無故就斷掉，你先不要____，還沒過就害怕！",
+        "answer": "杞人憂天",
+        "options": [
+          "魚目混珠",
+          "置若罔聞",
+          "惱羞成怒"
+        ]
+      }
+    }
+  },
+  {
+    "id": 2,
+    "idiom": "水落石出",
+    "questions": {
+      "application": {
+        "question": "這件奇案，舉國轟動，警方一定會查個____。",
+        "answer": "水落石出",
+        "options": [
+          "魚目混珠",
+          "置若罔聞",
+          "惱羞成怒"
+        ]
+      }
+    }
+  },
+  {
+    "id": 3,
+    "idiom": "口若懸河",
+    "questions": {
+      "application": {
+        "question": "這場辯論賽，雙方主辯都____，十分精彩。",
+        "answer": "口若懸河",
+        "options": [
+          "魚目混珠",
+          "置若罔聞",
+          "惱羞成怒"
+        ]
+      }
+    }
+  },
+  {
+    "id": 4,
+    "idiom": "別開生面",
+    "questions": {
+      "application": {
+        "question": "這真是一次____的展覽，令人印象十分深刻。",
+        "answer": "別開生面",
+        "options": [
+          "魚目混珠",
+          "置若罔聞",
+          "惱羞成怒"
+        ]
+      }
+    }
+  },
+  {
+    "id": 5,
+    "idiom": "不言而喻",
+    "questions": {
+      "application": {
+        "question": "他終於考上大學，高興的心情，自是____了。",
+        "answer": "不言而喻",
+        "options": [
+          "魚目混珠",
+          "置若罔聞",
+          "惱羞成怒"
+        ]
+      }
+    }
+  }
+]
+

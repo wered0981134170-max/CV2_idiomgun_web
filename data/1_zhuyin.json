@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "idiom": "杞人憂天",
+    "questions": {
+      "zhuyin": {
+        "question": "杞_人憂天",
+        "answer": "ㄑㄧˇ",
+        "options": ["ㄑㄧˊ", "ㄐㄧˊ", "ㄐㄧˇ"]
+      }
+    }
+  },
+  {
+    "id": 2,
+    "idiom": "水落石出",
+    "questions": {
+      "zhuyin": {
+        "question": "水落_石出",
+        "answer": "ㄌㄨㄛˋ",
+        "options": ["ㄖㄨㄛˋ", "ㄋㄨㄛˋ", "ㄌㄡˋ"]
+      }
+
+    }
+  },
+  {
+    "id": 3,
+    "idiom": "口若懸河",
+    "questions": {
+      "zhuyin": {
+        "question": "口若懸_河",
+        "answer": "ㄒㄩㄢˊ",
+        "options": ["ㄒㄧㄢˊ", "ㄒㄩㄢˇ", "ㄒㄧㄢˇ"]
+      }
+      
+    }
+  },
+  {
+    "id": 4,
+    "idiom": "別開生面",
+    "questions": {
+      "zhuyin": {
+        "question": "別_開生面",
+        "answer": "ㄅㄧㄝˊ",
+        "options": ["ㄅㄧㄝ", "ㄅㄧㄝˇ", "ㄅㄧㄝˋ"]
+      }
+
+    }
+  },
+  {
+    "id": 5,
+    "idiom": "不言而喻",
+    "questions": {
+      "zhuyin": {
+        "question": "不言而喻_",
+        "answer": "ㄩˋ",
+        "options": ["ㄩ", "ㄩˊ", "ㄩˇ"]
+      }
+
+    }
+  }
+]
+

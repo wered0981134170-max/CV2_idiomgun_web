@@ -1,0 +1,162 @@
+/* ═══════════════════════════════════════════════════════════
+   互動學習卡（static/learncard.js）：準心指著虛線框停一下
+   ═══════════════════════════════════════════════════════════ */
+.result-card.learn { padding: 40px 72px 32px; min-width: min(1240px, 94vw); }
+.result-card.learn .result-status { font-size: 3rem; padding-bottom: 20px; }
+#learn-interactive { display: flex; flex-direction: column; align-items: center; gap: 32px; margin: 32px 0 8px; }
+
+/* ── 熱點：虛線框 = 還要看；停留時底部進度條填滿；完成變實線 ── */
+.hs {
+  position: relative;
+  border: 2px dashed rgba(0,229,160,.5) !important;
+  border-radius: 10px;
+  animation: hsPulse 1.6s ease-in-out infinite;
+  transition: transform .15s, background .15s;
+}
+.hs.hs-hover { background: rgba(0,229,160,.08); transform: scale(1.04); animation: none; }
+.hs.hs-done  { border-style: solid !important; animation: none; }
+.hs-bar {
+  position: absolute; left: 0; bottom: 0; height: 5px; width: 0;
+  background: var(--neon-g); border-radius: 0 0 8px 8px;
+  box-shadow: 0 0 10px var(--neon-g);
+}
+.hs-done > .hs-bar { display: none; }
+@keyframes hsPulse { 50% { box-shadow: 0 0 18px rgba(0,229,160,.35); } }
+
+.flash { animation: lcFlashRed .4s ease 2 !important; }
+@keyframes lcFlashRed { 50% { box-shadow: 0 0 30px var(--neon-r); background: rgba(255,68,102,.18); } }
+@keyframes lcDrop     { from { transform: translateY(-60px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ── 對照：正確 vs 你選的（各停 1 秒後高光） ── */
+.lc-pair { display: flex; gap: 80px; justify-content: center; }
+.pair-side {
+  min-width: 280px; padding: 18px 28px 22px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  opacity: .55;
+}
+.pair-side.hs-done { opacity: 1; transform: scale(1.06); }
+.pair-side.ok.hs-done  { border-color: var(--neon-g) !important; box-shadow: 0 0 26px rgba(0,229,160,.4); }
+.pair-side.bad.hs-done { border-color: var(--neon-r) !important; box-shadow: 0 0 26px rgba(255,68,102,.4); }
+.pair-big  { font-size: 3.8rem; font-weight: 700; line-height: 1.15; }
+.pair-side.ok  .pair-big { color: var(--neon-g); }
+.pair-side.bad .pair-big { color: var(--neon-r); }
+.pair-word { font-size: 1.9rem; color: var(--muted); }
+.pair-side.hs-done .pair-word { color: var(--neon-y); text-shadow: 0 0 14px rgba(255,215,0,.6); }
+.pair-tag  { font-size: 1.5rem; font-family: var(--font-mono); letter-spacing: .08em; }
+.pair-side.ok  .pair-tag { color: var(--neon-g); }
+.pair-side.bad .pair-tag { color: var(--neon-r); }
+/* 注音比對：高光後，不同的符號發光 */
+.pair-side.hs-done .zy-syms span.diff { color: var(--neon-y); text-shadow: 0 0 12px var(--neon-y), 0 0 28px rgba(255,215,0,.5); }
+.pair-note { margin-top: -16px; color: var(--neon-y); font-size: 1.5rem; letter-spacing: .1em; visibility: hidden; }
+.pair-note.on { visibility: visible; }
+
+/* ── 成語逐字（注音題、錯字題）：只有答案格是熱點 ── */
+.lc-word { display: flex; gap: 32px; align-items: flex-start; justify-content: center; }
+.lc-cell { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 10px; }
+.lc-ch   { font-size: 4.4rem; font-weight: 700; line-height: 1.15; min-width: 1em; text-align: center; color: var(--text); }
+.lc-cell.target .lc-ch { color: var(--neon-g); text-shadow: var(--glow-g); }
+
+/* 注音格 */
+.zy-slot { min-width: 120px; height: 52px; display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--neon-g); }
+.zy-slot span { visibility: hidden; }
+.lc-cell.revealed .zy-slot span { visibility: visible; animation: lcDrop .35s ease; }
+
+/* 錯字格：先空著，停留後正確字從上方落下 */
+.lc-ch.blank { width: 1.1em; }
+.lc-ch.blank .drop { display: inline-block; visibility: hidden; }
+.lc-cell.revealed .lc-ch.blank .drop { visibility: visible; animation: lcDrop .45s cubic-bezier(.3,1.4,.5,1); }
+
+/* ── 應用題 ── */
+.lc-notes { width: 100%; margin-bottom: 0; }
+.lc-notes .note-row { align-items: center; padding: 14px 24px; }
+.lc-notes .note-def { font-size: 1.9rem; letter-spacing: .03em; flex: 1; }
+.note-row.hs { border-left-width: 3px !important; opacity: .7; }
+.note-row.hs.hs-done { opacity: 1; }
+.note-row.correct.hs-done { border-color: var(--neon-g) !important; box-shadow: 0 0 22px rgba(0,229,160,.3); }
+.note-row.wrong.hs-done   { border-color: var(--neon-r) !important; box-shadow: 0 0 22px rgba(255,68,102,.3); }
+.note-check {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--muted); color: transparent; font-size: 1.6rem; font-weight: 700;
+}
+.note-row.hs-done .note-check { border-color: var(--neon-g); color: var(--neon-g); background: rgba(0,229,160,.12); }
+.note-row.dim { opacity: .3; }
+
+.lc-sentence { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.lc-line  { font-size: 2.3rem; letter-spacing: .06em; color: var(--text); }
+.lc-blank { position: relative; display: inline-block; margin: 0 .3em; padding: 0 .2em; color: var(--neon-b); }
+.lc-blank .drop { position: absolute; left: 0; right: 0; text-align: center; visibility: hidden; white-space: nowrap; }
+.lc-blank.revealed .q { visibility: hidden; }
+.lc-blank.revealed .drop { visibility: visible; color: var(--neon-g); text-shadow: var(--glow-g); font-weight: 700; animation: lcDrop .45s cubic-bezier(.3,1.4,.5,1); }
+
+/* ── 成語題：字卡停留後顯示字義 ── */
+.lc-cards { display: flex; gap: 22px; justify-content: center; }
+.cc-card {
+  width: 190px; min-height: 190px; padding: 18px 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  background: rgba(255,255,255,.03);
+  border: 2px solid var(--border); border-radius: 10px;
+}
+.cc-card.wrongpos { border-color: var(--neon-r) !important; }
+.cc-char { font-size: 3.6rem; font-weight: 700; color: var(--text); }
+.cc-def  { font-size: 1.6rem; text-align: center; line-height: 1.35; }
+.cc-def .q { font-size: 2.4rem; color: var(--muted); }
+.cc-def .a { display: none; color: var(--neon-y); animation: lcDrop .35s ease; }
+.cc-card.open .q { display: none; }
+.cc-card.open .a { display: block; }
+.cc-card.open:not(.wrongpos) { border-color: var(--neon-g) !important; box-shadow: 0 0 16px rgba(0,229,160,.25); }
+
+/* ── 答案卡整體縮小 2 成（zoom 會一起縮小判定範圍，getBoundingClientRect 拿到的就是縮小後的位置） ── */
+#screen-result .result-card { zoom: .8; }
+/* 學習卡不在卡內捲動：整張攤開，太高時由 game.js fitLearnCard() 再縮到放得下 */
+#screen-result .result-card.learn { max-height: none; overflow: visible; }
+/* 應用題內容最多（4 列選項 + 例句）→ 預設再縮小，間距也收緊 */
+#screen-result .result-card.learn:has(.lc-notes) { zoom: .66; padding-top: 28px; padding-bottom: 24px; }
+.result-card.learn:has(.lc-notes) .result-status { padding-bottom: 12px; }
+.result-card.learn:has(.lc-notes) #learn-interactive { gap: 20px; margin-top: 20px; }
+.lc-notes .note-row { margin-bottom: 8px; }
+
+/* ── 答案卡左右兩側直式滿版「進入下一題」（全部看完才出現） ── */
+/* 兩側整條（上到下）都是判定區，寬度由 game.js 依答案卡左右剩下的空間設定；
+   正下方容易超出鏡頭範圍，兩側讓學生把手收回休息位就能換題 */
+#next-bar { position: fixed; inset: 0; z-index: 40; pointer-events: none; animation: nextBarIn 1s ease; }
+.nb-side {
+  position: absolute; top: 0; bottom: 0; width: 12vw;
+  display: flex; align-items: center; justify-content: center;
+}
+.nb-side.left  { left: 0;  background: linear-gradient(90deg,  rgba(0,229,160,.10), rgba(0,229,160,0) 60%); }
+.nb-side.right { right: 0; background: linear-gradient(270deg, rgba(0,229,160,.10), rgba(0,229,160,0) 60%); }
+/* 停留進度：跟答題倒數條一樣粗細（4px），貼著畫面最外側由下往上填滿 */
+.nb-side::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 4px;
+  background: rgba(255,255,255,0.05);
+}
+.nb-side.left::after  { left: 0; }
+.nb-side.right::after { right: 0; }
+.nb-fill {
+  position: absolute; bottom: 0; width: 4px; height: 0; z-index: 1;
+  background: var(--neon-g); box-shadow: 0 0 10px var(--neon-g);
+}
+.nb-side.left  .nb-fill { left: 0; }
+.nb-side.right .nb-fill { right: 0; }
+.nb-text {
+  writing-mode: vertical-rl; text-orientation: upright;
+  font-size: 1.6rem; letter-spacing: .25em; color: rgba(0,229,160,.7);
+  transition: color .15s, text-shadow .15s;
+}
+.nb-text .tcy { text-combine-upright: all; }
+#next-bar.hover .nb-text { color: var(--neon-g); text-shadow: 0 0 12px rgba(0,229,160,.6); }
+@keyframes nextBarIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* 成語題遊戲：四格填滿後字池變暗、不能拿 */
+#compose-pool.locked { opacity: .3; }
+
+@media (max-width: 900px) {
+  .result-card.learn { padding: 24px 16px; min-width: 0; }
+  .lc-ch, .pair-big { font-size: 2.6rem; }
+  .lc-word { gap: 14px; }
+  .lc-pair { gap: 16px; }
+  .pair-side { min-width: 0; padding: 12px; }
+  .lc-line { font-size: 1.4rem; }
+  .cc-card { width: 120px; min-height: 140px; }
+}

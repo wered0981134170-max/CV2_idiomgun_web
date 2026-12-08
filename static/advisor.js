@@ -4,8 +4,8 @@
 // ═══════════════════════════════════════════════════════════
 const Advisor = (() => {
 
-  const TYPE_LABEL = { wrong: '錯別字', compose: '組合題', application: '應用題' };
-  const TYPES      = ['wrong', 'compose', 'application'];
+  const TYPE_LABEL = { zhuyin: '注音題', wrong: '錯字題', application: '應用題', compose: '成語題' };
+  const TYPES      = ['zhuyin', 'wrong', 'application', 'compose'];
 
   // ── 儲存 ─────────────────────────────────────────────────
   const storeKey = () => {
@@ -15,10 +15,12 @@ const Advisor = (() => {
 
   function load() {
     const empty = { items: {}, stats: { answered: 0, correct: 0, streak: 0, maxStreak: 0,
-                                         byType: { wrong: [0, 0], compose: [0, 0], application: [0, 0] } } };
+                                         byType: { zhuyin: [0, 0], wrong: [0, 0], compose: [0, 0], application: [0, 0] } } };
     try {
       const d = JSON.parse(localStorage.getItem(storeKey()));
-      return d && d.items && d.stats ? d : empty;
+      if (!(d && d.items && d.stats)) return empty;
+      d.stats.byType = { ...empty.stats.byType, ...(d.stats.byType || {}) };
+      return d;
     } catch (e) { return empty; }
   }
   function save() { try { localStorage.setItem(storeKey(), JSON.stringify(db)); } catch (e) {} }
@@ -48,7 +50,8 @@ const Advisor = (() => {
         ...base,
         idiom: q.idiom, type: q.type, display: q.display, options: q.options || [],
         answer: q.answer, correct_str: d.correct_str, chosen: d.chosen || null,
-        wrongChar: d.wrongChar || null, meaning: q.meaning || '', teaching: q.teaching || null,
+        wrongChar: d.wrongChar || null, targetIndex: q.target_index ?? null,
+        meaning: q.meaning || '', teaching: q.teaching || null,
         count: base.count + 1, mastered: false, reviewed: false, last: Date.now(),
       };
     }
@@ -100,7 +103,7 @@ const Advisor = (() => {
   function renderChips() {
     const list = items();
     const cnt  = t => t === 'all' ? list.length : list.filter(i => i.type === t).length;
-    const chips = [['all', '全部'], ['wrong', '❌ 錯別字'], ['compose', '🧩 組合題'], ['application', '📝 應用題']];
+    const chips = [['all', '全部'], ['zhuyin', '🔤 注音題'], ['wrong', '❌ 錯字題'], ['application', '📝 應用題'], ['compose', '🧩 成語題']];
     $('adv-chips').innerHTML = chips.map(([t, label]) =>
       `<button class="adv-chip adv-hit ${filter === t ? 'on' : ''}" data-act="filter" data-v="${t}">${label} (${cnt(t)})</button>`
     ).join('');
@@ -144,7 +147,12 @@ const Advisor = (() => {
     const t = it.teaching || {};
     const cs = it.correct_str;
     let h = '';
-    if (it.type === 'wrong') {
+    if (it.type === 'zhuyin') {
+      const chars = [...it.idiom], ch = chars[it.targetIndex];
+      const zy = (ch && t.zhuyin_answer && t.zhuyin_answer[ch]) || cs;
+      h += `<div class="adv-chars zhuyin">${chars.map((c, i) => i === it.targetIndex
+        ? `<span class="hl">${esc(c)}<small>${esc(zy)}</small></span>` : `<span>${esc(c)}</span>`).join('')}</div>`;
+    } else if (it.type === 'wrong') {
       const chars = (t.breakdown && t.breakdown.length) ? t.breakdown.map(b => b.char) : [...it.idiom];
       h += `<div class="adv-chars">${chars.map(ch => `<span class="${ch === cs ? 'hl' : ''}">${esc(ch)}</span>`).join('')}</div>`;
       h += noteRow('correct', '正確', cs, t.typos_answer && t.typos_answer[cs]);
@@ -177,7 +185,11 @@ const Advisor = (() => {
     const btn = (v, extra = '') =>
       `<button class="adv-opt adv-hit ${extra}" data-act="pick" data-k="${esc(key)}" data-v="${esc(v)}">${esc(v)}</button>`;
     let body;
-    if (it.type === 'wrong') {
+    if (it.type === 'zhuyin') {
+      const word = [...it.display].map((c, i) => i === it.targetIndex ? `<span class="hl">${esc(c)}</span>` : esc(c)).join('');
+      body = `<div class="adv-q">選出綠色字的正確注音：<span class="adv-zy-q">${word}</span></div>
+              <div class="adv-opts">${it.options.slice(0, 4).map(o => btn(o)).join('')}</div>`;
+    } else if (it.type === 'wrong') {
       body = `<div class="adv-q">找出下面成語中的錯字</div><div class="adv-opts big">${[...it.display].map(ch => btn(ch)).join('')}</div>`;
     } else if (it.type === 'application') {
       body = `<div class="adv-q">${esc(it.display).replace(/__/g, '<span class="blank">＿＿</span>')}</div>

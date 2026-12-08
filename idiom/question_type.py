@@ -1,173 +1,177 @@
 """
-question_type.py  ── 題目類型管理
+question_type.py  ── 題型管理（單一題庫，玩家選一種題型來玩）
+
+data/ 資料夾：
+  1_zhuyin.json       注音題
+  2_typo.json         錯字題
+  3_application.json  應用題
+  4_compose.json      成語題（把字拼成成語）
+  5_teaching.json     教學卡內容（答錯時顯示）
+各檔以 id 對應同一個成語。
+
+選項規則（注音、錯字、應用）：JSON 的 options 放「錯的選項」，
+程式會把正確答案接在最後組成完整選項，再打亂顯示位置。
 """
- 
-import random
+
 import json
 import logging
-import time
 import pathlib as pl
-from typing import List, Dict, Any
+import random
+from typing import Dict, List, Optional
 
-from .db import get_published_idioms
 from .validators import strip_strings
 
 log = logging.getLogger(__name__)
 
-# 相對於此文件位置的父目錄中的 data 文件夾
 DATA_DIR = pl.Path(__file__).parent.parent / "data"
 
-FILES = {
-    "elementary_low": "elementary_a_low.json",
-    "elementary_high": "elementary_b_high.json",
-    "junior": "junior.json"
+# 題型 key → (檔名, 顯示名稱)；順序即開始畫面的按鈕順序
+QUESTION_TYPES = {
+    "zhuyin":      ("1_zhuyin.json",      "注音題"),
+    "typo":        ("2_typo.json",        "錯字題"),
+    "application": ("3_application.json", "應用題"),
+    "compose":     ("4_compose.json",     "成語題"),
 }
-
-# 載入所有題目資料（JSON：Supabase 讀不到時的備援）
-def load_all_questions() -> Dict[str, List[Dict]]:
-    all_data = {}
-    for grade, filename in FILES.items():
-        path = DATA_DIR / filename
-        if path.exists():
-            with open(path, "r", encoding="utf-8") as f:
-                data = strip_strings(json.load(f))
-                all_data[grade] = data
-                log.info("已載入 %s: %d 個成語", grade, len(data))
-        else:
-            log.warning("找不到檔案 %s", path)
-            all_data[grade] = []
-    return all_data
+TEACHING_FILE = "5_teaching.json"
 
 
-# 備援資料（JSON）
-questions_data = load_all_questions()
-
-# ── 記憶體快取 ─────────────────────────────────────────────
-# 注意：這份快取是「每個 process 各自一份」。gunicorn 開多個 worker 時，
-# 每個 worker 都有自己的快取，invalidate_cache() 只會清掉呼叫它的那個 process，
-# 其他 worker 要等 TTL 到期才會看到新資料。所以教師發布後，遊戲最多
-# CACHE_TTL 秒內可能仍出舊題目，這是預期行為。
-CACHE_TTL = 300        # Supabase 讀取成功：快取秒數
-FALLBACK_TTL = 30      # Supabase 讀取失敗/為空、改用 JSON：較短，讓恢復後能盡快切回
-_cache: Dict[str, tuple] = {}   # grade -> (到期時間, 成語清單)
-
-
-def invalidate_cache() -> None:
-    """清除本 process 的快取（不影響其他 worker，見上方說明）。"""
-    _cache.clear()
-
-
-def _get_idioms(grade: str) -> List[Dict]:
-    now = time.monotonic()
-    hit = _cache.get(grade)
-    if hit and hit[0] > now:
-        return hit[1]
-
-    try:
-        rows = [strip_strings(r) for r in get_published_idioms(grade)]
-        if rows:
-            _cache[grade] = (now + CACHE_TTL, rows)
-            return rows
-        log.warning("Supabase 沒有 %s 的已發布成語，退回讀 JSON", grade)
-    except Exception as e:   # 資料表不存在、沒有環境變數、連線逾時…都退回 JSON
-        log.warning("讀取 Supabase 成語失敗（%s），退回讀 JSON", e)
-
-    rows = questions_data.get(grade, [])
-    _cache[grade] = (now + FALLBACK_TTL, rows)
-    return rows
-
-
-def get_idioms(grade: str) -> List[Dict]:
-    """某年級的成語清單（與遊戲出題同一份來源：Supabase 已發布，讀不到時退回 JSON）。"""
-    if grade not in FILES:
-        raise ValueError(f"未知的年級: {grade}")
-    return _get_idioms(grade)
-
-
-def get_questions_by_grade(grade: str = "elementary_low", n: int = 5) -> List[Dict]:
-    """
-    從指定年級抽取 n 個成語，每個成語依序出 typo → compose → application 共三題。
-    回傳順序：全部 typo → 全部 compose → 全部 application，共 n×3 題。
-    """
-    if grade not in FILES:
-        raise ValueError(f"未知的年級: {grade}")
-
-    idioms_list = _get_idioms(grade)
-
-    # 只使用同時有三種題型的成語
-    full_pool = [d for d in idioms_list
-                 if all(t in d.get("questions", {})
-                        for t in ("typo", "compose", "application"))]
-
-    if not full_pool:
-        log.warning("年級 %s 沒有三種題型齊全的成語", grade)
+def _read(filename: str) -> list:
+    path = DATA_DIR / filename
+    if not path.exists():
+        log.warning("找不到檔案 %s", path)
         return []
+    with open(path, "r", encoding="utf-8") as f:
+        return strip_strings(json.load(f))
 
-    n = min(n, len(full_pool))
-    selected = random.sample(full_pool, n)
 
-    typo_qs    = []
-    compose_qs = []
-    app_qs     = []
+def load_idioms() -> List[Dict]:
+    """把五個檔案依 id 合併成：[{id, idiom, meaning, questions: {題型: 題目}, teaching}]"""
+    merged: Dict = {}
 
-    for idiom_data in selected:
-        idiom   = idiom_data["idiom"]
-        q_types = idiom_data["questions"]
-        common  = {
-            "idiom":       idiom,
-            "meaning":     idiom_data.get("meaning", ""),
-            "explanation": idiom_data.get("explanation", ""),
-            "teaching":    q_types.get("teaching"),
+    def entry(row):
+        key = row.get("id", row.get("idiom"))
+        return merged.setdefault(key, {"id": key, "idiom": "", "meaning": "",
+                                       "questions": {}, "teaching": None})
+
+    for row in _read(TEACHING_FILE):
+        e = entry(row)
+        e["teaching"] = row.get("teaching")
+        e["idiom"] = row.get("idiom") or (e["teaching"] or {}).get("idiom", "")
+        e["meaning"] = (e["teaching"] or {}).get("plain", "")
+
+    for qtype, (filename, _) in QUESTION_TYPES.items():
+        rows = _read(filename)
+        log.info("已載入 %s: %d 題", filename, len(rows))
+        for row in rows:
+            q = (row.get("questions") or {}).get(qtype)
+            if not q:
+                continue
+            e = entry(row)
+            e["questions"][qtype] = q
+            e["idiom"] = e["idiom"] or row.get("idiom", "")
+
+    return [e for e in merged.values() if e["idiom"]]
+
+
+idioms_data = load_idioms()
+
+
+def get_idioms() -> List[Dict]:
+    return idioms_data
+
+
+def _full_options(q: Dict) -> List[str]:
+    """錯的選項（去掉重複、去掉誤放的正確答案）＋ 正確答案放最後，再打亂。"""
+    answer = q["answer"]
+    wrong = []
+    for o in q.get("options") or []:
+        if o != answer and o not in wrong:
+            wrong.append(o)
+    opts = wrong[:3] + [answer]
+    random.shuffle(opts)
+    return opts
+
+
+def _build(qtype: str, item: Dict) -> Optional[Dict]:
+    q = item["questions"][qtype]
+    common = {
+        "idiom":    item["idiom"],
+        "meaning":  item.get("meaning", ""),
+        "teaching": item.get("teaching"),
+    }
+
+    if qtype == "zhuyin":
+        # 題目格式「杞_人憂天」：「_」前面那個字就是要考注音的字
+        raw = q["question"]
+        pos = raw.find("_")
+        if pos < 1:
+            log.warning("注音題格式錯誤（%s）：%s", item["idiom"], raw)
+            return None
+        return {
+            **common,
+            "type":         "zhuyin",
+            "display":      raw.replace("_", "", 1),
+            "target_index": pos - 1,
+            "answer":       q["answer"],
+            "options":      _full_options(q),
+            "hint":         "選出綠色字的正確注音",
         }
 
-        # ── typo 題 ──
-        q            = q_types["typo"]
+    if qtype == "typo":
         correct_char = q["answer"]
-        wrong_opts   = q.get("options", [])
-        inserted     = random.choice(wrong_opts) if wrong_opts else correct_char
-        display      = q["question"].replace("_", inserted, 1)
-        four_opts    = wrong_opts + [correct_char]
-        random.shuffle(four_opts)
-        typo_qs.append({
+        wrong = [o for o in q.get("options") or [] if o != correct_char]
+        if not wrong:
+            log.warning("錯字題沒有錯字選項（%s）", item["idiom"])
+            return None
+        inserted = random.choice(wrong)
+        return {
             **common,
-            "type":         "wrong",
-            "display":      display,
+            "type":         "wrong",          # 前端與錯題本沿用 'wrong'
+            "display":      q["question"].replace("_", inserted, 1),
             "answer":       inserted,
             "correct_char": correct_char,
-            "options":      four_opts,
+            "options":      _full_options(q),
             "hint":         "找出成語中的錯字",
-        })
+        }
 
-        # ── compose 題 ──
-        q    = q_types["compose"]
-        opts = list(q.get("options", []))
-        random.shuffle(opts)
-        compose_qs.append({
-            **common,
-            "type":    "compose",
-            "display": q["question"],
-            "answer":  q["answer"],
-            "options": opts,
-            "hint":    "將字拼成正確的成語",
-        })
-
-        # ── application 題 ──
-        q = q_types["application"]
-        app_qs.append({
+    if qtype == "application":
+        return {
             **common,
             "type":    "application",
             "display": q["question"],
             "answer":  q["answer"],
-            "options": q.get("options", []),
+            "options": _full_options(q),
             "hint":    "選擇正確的成語填入空格",
-        })
+        }
 
-    return typo_qs + compose_qs + app_qs
+    # compose
+    opts = list(q.get("options") or [])
+    random.shuffle(opts)
+    return {
+        **common,
+        "type":    "compose",
+        "display": q["question"],
+        "answer":  q["answer"],
+        "options": opts,
+        "hint":    "將字拼成正確的成語",
+    }
+
+
+def get_questions_by_type(qtype: str, n: int = 5) -> List[Dict]:
+    """從題庫抽 n 個有此題型的成語，各出一題該題型的題目（順序隨機）。"""
+    if qtype not in QUESTION_TYPES:
+        raise ValueError(f"未知的題型: {qtype}")
+    pool = [d for d in idioms_data if qtype in d["questions"]]
+    if not pool:
+        log.warning("題庫沒有 %s 題型的題目", qtype)
+        return []
+    selected = random.sample(pool, min(n, len(pool)))
+    return [q for q in (_build(qtype, d) for d in selected) if q]
+
 
 # ==================== 測試 ====================
 if __name__ == "__main__":
-    print("=== 成語題庫載入測試 ===\n")
-    qs = get_questions_by_grade(grade="elementary_high", n=4)
-    for i, q in enumerate(qs, 1):
-        label = {"wrong": "找錯字", "compose": "組字", "application": "應用"}[q["type"]]
-        print(f"[{i:2d}] {label}：{q['display'][:30]:30} → 答案：{q['answer']}")
+    for t, (_, label) in QUESTION_TYPES.items():
+        print(f"=== {label} ===")
+        for i, q in enumerate(get_questions_by_type(t), 1):
+            print(f"[{i}] {q['display'][:30]:30} → {q['answer']}  {q['options']}")
