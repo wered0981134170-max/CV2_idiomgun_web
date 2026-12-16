@@ -96,14 +96,6 @@ const Audio = (() => {
     setTimeout(() => { bgmGain.gain.value = _bgmVol; }, (fadeTime + 0.1) * 1000);
   }
 
-  function pauseBGM() {
-    if (ctx.state === 'running') ctx.suspend();
-  }
-
-  function resumeBGM() {
-    if (ctx.state === 'suspended') ctx.resume();
-  }
-
   // ── 倒數 tick：剩 5 秒時播一次完整 MP3 ──────────
   let tickPlayed = false;
   let tickSrc    = null;
@@ -155,15 +147,13 @@ const Audio = (() => {
   }
 
   function getMaster() { return _masterVol; }
-  function getBGM()    { return _bgmVol; }
-  function getSFX()    { return _sfxVol; }
 
   return {
     init,
-    playBGM, stopBGM, pauseBGM, resumeBGM,
+    playBGM, stopBGM,
     onStart, onCorrect, onWrong, onTimeout, onTick, onFinish,
     setMaster, setBGM, setSFX,
-    getMaster, getBGM, getSFX,
+    getMaster,
     resetTick, stopTick,
   };
 })();

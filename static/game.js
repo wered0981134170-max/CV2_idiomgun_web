@@ -11,7 +11,6 @@ const Game = (() => {
   let actionLock        = false;
   let proceedLock       = false;
   let autoNextTimer     = null;
-  let startHover        = null;
   let resultHover       = null;
   let resultHoverTime   = HOVER_TIME;
   let learnActive       = false;   // 互動學習卡進行中
@@ -29,7 +28,6 @@ const Game = (() => {
     slots:      [null, null, null, null],
     pool:       [],   // [{ char, inPool }]
     dragChar:   null,
-    dragSource: null, // { type:'pool'|'slot', idx }
     answer:     '',
   };
 
@@ -372,7 +370,7 @@ const Game = (() => {
       meaning:     currentQ.meaning     || '',
       idiom:       currentQ.idiom,
       score,
-      explanation: EXPLANATIONS[currentQ.idiom] || currentQ.explanation || '',
+      explanation: currentQ.explanation || '',
       qType:       currentQ.type,
       chosen:      chosen,
       wrongChar:   currentQ.type === 'wrong' ? currentQ.answer : null,
@@ -403,7 +401,7 @@ const Game = (() => {
       meaning:     currentQ.meaning     || '',
       idiom:       currentQ.idiom,
       score,
-      explanation: EXPLANATIONS[currentQ.idiom] || currentQ.explanation || '',
+      explanation: currentQ.explanation || '',
       qType:       currentQ.type,
       chosen:      null,
       wrongChar:   currentQ.type === 'wrong' ? currentQ.answer : null,
@@ -519,8 +517,12 @@ const Game = (() => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ qtype, duration: durationSec, answers }),
     })
+    .then(r => r.ok ? r.json() : null)
     .catch(() => null)
-    .then(() => loadFinalLeaderboard(qtype));     // 等存完再讀，榜上才會有這一局
+    .then(d => {
+      loadFinalLeaderboard(qtype);                // 等存完再讀，榜上才會有這一局
+      if (d && d.new_achievements) Achievements.toast(d.new_achievements);
+    });
   }
 
   // ── 排行榜（每位學生只列最高分那一局；分數高 → 用時短 → 先達成） ──
@@ -613,7 +615,6 @@ const Game = (() => {
     composeSt.slots      = [null, null, null, null];
     composeSt.pool       = q.options.map(c => ({ char: c, inPool: true }));
     composeSt.dragChar   = null;
-    composeSt.dragSource = null;
     composeSt.answer     = q.answer;
 
     $('compose-hint').textContent = q.display;
@@ -760,7 +761,6 @@ const Game = (() => {
   function handleComposeFire(target) {
     if (target.type === 'pool') {
       composeSt.dragChar   = composeSt.pool[target.idx].char;
-      composeSt.dragSource = { type: 'pool', idx: target.idx };
       composeSt.pool[target.idx].inPool = false;
       renderComposePool();
       Aim.reset();
@@ -768,7 +768,6 @@ const Game = (() => {
     } else if (target.type === 'slot-place') {
       composeSt.slots[target.idx] = composeSt.dragChar;
       composeSt.dragChar   = null;
-      composeSt.dragSource = null;
       $('compose-drag').style.display = 'none';
       renderComposeSlots();
       checkComposeComplete();
@@ -798,7 +797,7 @@ const Game = (() => {
         meaning:     currentQ.meaning || '',
         idiom:       currentQ.idiom,
         score,
-        explanation: EXPLANATIONS[currentQ.idiom] || currentQ.explanation || '',
+        explanation: currentQ.explanation || '',
         qType:       currentQ.type,
         chosen:      assembled,
         wrongChar:   null,
@@ -825,9 +824,9 @@ const Game = (() => {
     state = 'start'; currentQ = null;
     questionsAnswered = 0; actionLock = false; proceedLock = false;
     allQuestions = []; score = 0; answers = []; gameStartTime = 0;
-    startHover = null; resultHover = null;
+    resultHover = null;
     composeSt.slots = [null, null, null, null]; composeSt.pool = [];
-    composeSt.dragChar = null; composeSt.dragSource = null;
+    composeSt.dragChar = null;
     Aim.reset(); Audio.resetTick();
     hide($('screen-final')); hide($('screen-result')); hide($('screen-advisor'));
     hideGame(); hideCompose();

@@ -19,10 +19,6 @@ def _sb() -> Client:
     return _client
 
 
-def init_db():
-    pass  # 資料表用 Supabase 管理，下方建立 SQL 腳本
-
-
 # ── 排行榜 ────────────────────────────────────────────────────
 def save_game(class_name: str | None, seat_no: int | None, name: str,
               qtype: str, duration: int, answers: list[dict]) -> int:
@@ -40,6 +36,32 @@ def save_game(class_name: str | None, seat_no: int | None, name: str,
     if isinstance(data, dict):
         data = data.get("save_game")
     return int(data) if data is not None else None
+
+
+# ── 成就（sql/005） ───────────────────────────────────────────
+def _rpc_value(data, fn: str):
+    if isinstance(data, list):
+        data = data[0] if data else None
+    if isinstance(data, dict) and fn in data and len(data) == 1:
+        data = data[fn]
+    return data
+
+
+def sync_achievements(class_name: str, seat_no: int, name: str) -> dict:
+    """檢查並寫入新解鎖的成就；回傳 {unlocked: [...], progress: {...}}。"""
+    res = _sb().rpc("sync_achievements", {
+        "p_class_name": class_name, "p_seat_no": seat_no, "p_name": name,
+    }).execute()
+    data = _rpc_value(res.data, "sync_achievements") or {}
+    return {"unlocked": data.get("unlocked") or [], "progress": data.get("progress") or {}}
+
+
+def mark_reviewed(class_name: str, seat_no: int, name: str, idiom: str, qtype: str) -> bool:
+    res = _sb().rpc("mark_reviewed", {
+        "p_class_name": class_name, "p_seat_no": seat_no, "p_name": name,
+        "p_idiom": idiom, "p_qtype": qtype,
+    }).execute()
+    return bool(_rpc_value(res.data, "mark_reviewed"))
 
 
 def _fmt(sec: int) -> str:
@@ -143,12 +165,6 @@ def get_teacher_by_email(email: str):
 def get_teacher_by_id(teacher_id: int):
     res = (_sb().table("teachers").select(_TEACHER_COLS)
            .eq("id", teacher_id).limit(1).execute())
-    return res.data[0] if res.data else None
-
-
-def get_school(school_id: int):
-    res = (_sb().table("schools").select("id, name")
-           .eq("id", school_id).limit(1).execute())
     return res.data[0] if res.data else None
 
 

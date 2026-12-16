@@ -13,7 +13,6 @@ if not os.environ.get("RENDER"):
         pass
 
 from flask import Flask
-from .db import init_db
 
 template_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'templates'))
 static_dir   = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'static'))
@@ -49,8 +48,6 @@ from .teacher import teacher_bp
 app.register_blueprint(main_bp)
 app.register_blueprint(auth_bp)
 app.register_blueprint(teacher_bp)
-
-init_db()
 
 if __name__ == "__main__":
     port  = int(os.environ.get("PORT", 5000))

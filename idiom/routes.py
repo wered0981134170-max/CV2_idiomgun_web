@@ -5,13 +5,15 @@ routes.py  ── 所有 Flask 路由（純前端主導架構）
   1. 提供首頁 HTML
   2. /get_all_questions?type=<題型>  一次吐出該題型的所有題目給前端
   3. /leaderboard        GET ?qtype= 分題型排行榜；POST 呼叫 save_game 存一局（必須已確認身分）
+  4. /achievements      GET 個人成就；/achievements/review POST 學習顧問室看過錯題
 遊戲狀態（進度、分數、計時）全部由前端 JavaScript 管理。
 """
 
 from flask import Blueprint, render_template, jsonify, request, session
 
 from .question_type import QUESTION_TYPES, get_questions_by_type
-from .db import save_game, get_leaderboard, reset_table
+from .db import save_game, get_leaderboard, reset_table, sync_achievements, mark_reviewed
+from .achievements import build_view
 from .class_name import normalize_class_name
 from .teacher_auth import admin_required
 
@@ -87,7 +89,55 @@ def leaderboard_post():
 
     # 分數依答對數計算
     score_id = save_game(class_name, seat_no, name, qtype, duration, answers)
-    return jsonify({"ok": True, "entry": {"id": score_id, "name": name}})
+    new = []
+    try:
+        new = build_view(sync_achievements(class_name, seat_no, name))["new"]
+    except Exception:
+        pass                                   # 成就失敗不影響存分
+    return jsonify({"ok": True, "entry": {"id": score_id, "name": name}, "new_achievements": new})
+
+
+def _student():
+    """目前已確認身分的學生 (class_name, seat_no, name)；沒有則 None。"""
+    st = session.get("student")
+    if not st:
+        return None
+    return (normalize_class_name(st["class_name"]) or st["class_name"], st["seat_no"], st["name"])
+
+
+# ── 成就 ─────────────────────────────────────
+@main_bp.route("/achievements", methods=["GET"])
+def achievements_get():
+    who = _student()
+    if not who:
+        return jsonify({"ok": False, "error": "請先確認身分"}), 401
+    try:
+        return jsonify({"ok": True, **build_view(sync_achievements(*who))})
+    except Exception:
+        return jsonify({"ok": False, "error": "成就暫時讀不到"}), 503
+
+
+# 學習顧問室的題型代號 → 資料庫題型
+_ADVISOR_QTYPE = {"zhuyin": "zhuyin", "wrong": "typo", "typo": "typo",
+                  "application": "application", "compose": "compose"}
+
+
+@main_bp.route("/achievements/review", methods=["POST"])
+def achievements_review():
+    """學習顧問室展開一題錯題 → 標記為看過；回傳新解鎖的成就。"""
+    who = _student()
+    if not who:
+        return jsonify({"ok": False, "error": "請先確認身分"}), 401
+    data  = request.json or {}
+    idiom = data.get("idiom")
+    qtype = _ADVISOR_QTYPE.get(data.get("type"))
+    if not isinstance(idiom, str) or not idiom.strip() or len(idiom) > 20 or not qtype:
+        return jsonify({"ok": False, "error": "invalid payload"}), 400
+    try:
+        mark_reviewed(*who, idiom.strip(), qtype)
+        return jsonify({"ok": True, "new_achievements": build_view(sync_achievements(*who))["new"]})
+    except Exception:
+        return jsonify({"ok": False, "error": "暫時無法記錄"}), 503
 
 
 ANSWER_RESULTS = ("correct", "wrong", "timeout")

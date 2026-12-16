@@ -42,6 +42,19 @@ async function startCamera() {
 const SMOOTH = 0.65, LOST_TIMEOUT = 800;
 let smoothX = 0, smoothY = 0, lastValidX = 0, lastValidY = 0, lastSeenTime = 0;
 
+// ── 手勢判定：食指伸直、中指彎曲，上下左右指都可以 ──────────
+// 伸直的手指：指尖比第二關節離手腕更遠；彎曲則相反。只比距離，所以跟手的方向無關。
+// w 是 worldLandmarks（3D、單位公尺），不受畫面長寬比影響。
+// 已啟動時門檻放寬一點，避免在邊界一直閃爍。
+function isPointing(w, wasActive) {
+  const d = i => Math.hypot(w[i].x - w[0].x, w[i].y - w[0].y, w[i].z - w[0].z);
+  const indexRatio  = d(8)  / d(6);
+  const middleRatio = d(12) / d(10);
+  return wasActive ? indexRatio > 1.05 && middleRatio < 1.10
+                   : indexRatio > 1.12 && middleRatio < 1.02;
+}
+let pointing = false;
+
 function detectHands(video) {
   if (!handLandmarker || !video || !video.videoWidth) return;
   if (video.currentTime === lastVideoTime) return;
@@ -52,11 +65,9 @@ function detectHands(video) {
     const lm = res.landmarks[0];
     lastSeenTime = now;
 
-    // 食指尖(8) 高於食指掌骨根(5)，中指尖(12) 低於中指第一關節(10)
-    const indexUp   = lm[8].y < lm[5].y;
-    const middleDown = lm[12].y > lm[10].y;
+    pointing = isPointing(res.worldLandmarks[0], pointing);
 
-    if (indexUp && middleDown) {
+    if (pointing) {
       const rx = 1 - lm[8].x;
       const tx = Math.max(0.02, Math.min(0.98, rx))      * window.innerWidth;
       const ty = Math.max(0.04, Math.min(0.90, lm[8].y)) * window.innerHeight;

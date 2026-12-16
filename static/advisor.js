@@ -5,7 +5,7 @@
 const Advisor = (() => {
 
   const TYPE_LABEL = { zhuyin: '注音題', wrong: '錯字題', application: '應用題', compose: '成語題' };
-  const TYPES      = ['zhuyin', 'wrong', 'application', 'compose'];
+  const TYPES      = ['zhuyin', 'wrong', 'compose', 'application'];
 
   // ── 儲存 ─────────────────────────────────────────────────
   const storeKey = () => {
@@ -75,13 +75,7 @@ const Advisor = (() => {
   function renderSide() {
     const s  = (typeof Auth !== 'undefined' && Auth.getStudent) ? Auth.getStudent() : null;
     const st = db.stats;
-    const mastered = items().filter(i => i.mastered).length;
     const lv = 1 + Math.floor(st.correct / 10);
-    const ach = [
-      ['成語達人', st.correct,   10, '累計答對'],
-      ['滅錯高手', mastered,     5,  '掌握錯題'],
-      ['連勝王者', st.maxStreak, 5,  '最高連對'],
-    ];
     $('adv-side').innerHTML = `
       <div class="adv-card adv-profile">
         <div class="adv-avatar">${esc((s ? s.name : '訪客')[0])}</div>
@@ -89,21 +83,14 @@ const Advisor = (() => {
         <div class="adv-name">${s ? esc(s.name) : '訪客'}</div>
         <div class="adv-sub">${s ? `${esc(s.class_name)}　${s.seat_no} 號` : '尚未確認身分'}</div>
       </div>
-      ${ach.map(([n, v, max, label]) => {
-        const done = v >= max;
-        return `<div class="adv-card adv-ach ${done ? 'done' : ''}">
-          <div class="adv-ach-t">🏆 ${n}${done ? ' ✓' : ''}</div>
-          <div class="adv-bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></div>
-          <div class="adv-sub">${label} ${Math.min(v, max)}/${max}</div>
-        </div>`;
-      }).join('')}`;
+      ${Achievements.html(Achievements.get())}`;
   }
 
   // ── 工具列 ───────────────────────────────────────────────
   function renderChips() {
     const list = items();
     const cnt  = t => t === 'all' ? list.length : list.filter(i => i.type === t).length;
-    const chips = [['all', '全部'], ['zhuyin', '🔤 注音題'], ['wrong', '❌ 錯字題'], ['application', '📝 應用題'], ['compose', '🧩 成語題']];
+    const chips = [['all', '全部'], ['zhuyin', '🔤 注音題'], ['wrong', '❌ 錯字題'], ['compose', '🧩 成語題'], ['application', '📝 應用題']];
     $('adv-chips').innerHTML = chips.map(([t, label]) =>
       `<button class="adv-chip adv-hit ${filter === t ? 'on' : ''}" data-act="filter" data-v="${t}">${label} (${cnt(t)})</button>`
     ).join('');
@@ -262,6 +249,24 @@ const Advisor = (() => {
     $('adv-list').scrollTop = scroll;
   }
 
+  // ── 錯題看過 → 後端（成就「溫故知新」） ────────────────────
+  function sendReviewed(it) {
+    fetch('/achievements/review', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idiom: it.idiom, type: it.type }),
+    })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (d && d.new_achievements && d.new_achievements.length) {
+        Achievements.toast(d.new_achievements);
+        Achievements.load().then(() => { if (isOpen()) renderSide(); });
+      }
+    })
+    .catch(() => {});
+  }
+  const isOpen = () => $('screen-advisor') && $('screen-advisor').style.display !== 'none';
+
   // ── 事件（滑鼠 click 與手勢懸停共用） ────────────────────
   function onAction(el) {
     const act = el.dataset.act, key = el.dataset.k;
@@ -272,7 +277,10 @@ const Advisor = (() => {
       else {
         open.add(key);
         const it = db.items[key];
-        if (it && !it.reviewed && !it.mastered) { it.reviewed = true; save(); }
+        if (it && !it.mastered) {
+          if (!it.reviewed) { it.reviewed = true; save(); }
+          sendReviewed(it);              // 溫故知新：記到資料庫（重送也沒關係）
+        }
       }
     }
     if (act === 'cover')  { covered.has(key) ? covered.delete(key) : covered.add(key); }
@@ -299,6 +307,7 @@ const Advisor = (() => {
     open.clear(); covered.clear();
     for (const k in retest) delete retest[k];
     render();
+    Achievements.load().then(() => { if (isOpen()) renderSide(); });
   }
 
   function update(gs) {

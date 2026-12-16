@@ -48,6 +48,8 @@ def fake_db(monkeypatch):
     monkeypatch.setattr("idiom.auth.get_best_by_student", lambda *a: None)
     monkeypatch.setattr("idiom.routes.reset_table",
                         lambda: state.__setitem__("reset_called", state["reset_called"] + 1))
+    monkeypatch.setattr("idiom.routes.sync_achievements", lambda *a: {"unlocked": [], "progress": {}})
+    monkeypatch.setattr("idiom.routes.mark_reviewed", lambda *a: True)
     return state
 
 

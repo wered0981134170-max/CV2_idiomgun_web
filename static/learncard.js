@@ -278,5 +278,5 @@ const LearnCard = (() => {
 
   function stop() { spots = []; }
 
-  return { start, update, stop, _zyDiff: zyDiff, _sentenceLines: sentenceLines };
+  return { start, update, stop };
 })();
